@@ -50,6 +50,30 @@ export async function recordDraw(anonId: string, cardNo: number, question?: stri
   }
 }
 
+/** FOMO 15 (mumate-home-v3 slice 9): today's draws per stick across all members, Thai day. Aggregate only, no
+ *  member data. Each member keeps their latest HISTORY_KEEP rows, so a member who draws more than that in one day
+ *  undercounts slightly; at today's volumes that is far below the badge's threshold. */
+export type TodayDrawCounts = { day: string; total: number; counts: Record<string, number> };
+
+export async function todayDrawCounts(deck = "poysian"): Promise<TodayDrawCounts> {
+  await ensureTable();
+  const db = createDbClient();
+  const rows = (await db.execute(sql`
+    SELECT card_no, COUNT(*)::int AS n FROM siamsi_history
+    WHERE deck = ${deck} AND created_at >= (date_trunc('day', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok')
+    GROUP BY card_no
+  `)) as unknown as Array<{ card_no: number; n: number }>;
+  const dayRow = (await db.execute(sql`SELECT to_char(now() at time zone 'Asia/Bangkok', 'YYYY-MM-DD') AS day`)) as unknown as Array<{ day: string }>;
+  const counts: Record<string, number> = {};
+  let total = 0;
+  for (const r of rows) {
+    const n = Number(r.n) || 0;
+    counts[String(Number(r.card_no))] = n;
+    total += n;
+  }
+  return { day: String(dayRow[0]?.day ?? ""), total, counts };
+}
+
 const MONTH_START = sql`(date_trunc('month', now() at time zone 'Asia/Bangkok') at time zone 'Asia/Bangkok')`;
 
 async function monthEarned(anonId: string): Promise<number> {
