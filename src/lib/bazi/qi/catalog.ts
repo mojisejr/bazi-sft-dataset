@@ -206,6 +206,16 @@ export const QI_SPEND_LINES: readonly QiSpendLine[] = [
     note: "แลกสิทธิ์ทำนายเบอร์รังผึ้ง (พีระมิดผลรวมคู่เลข) 1 ครั้ง + คำทำนาย AI",
   },
   {
+    // ดูดวงเพื่อน (ประชุม 24 พ.ย. ข้อ 2 · owner 2026-12-02): 30 QI ครั้งเดียวต่อเพื่อน 1 คน แล้วดูซ้ำได้ฟรี.
+    // FE เป็นคนกันไม่ให้หักซ้ำ (ตาราง friend_reading_slot ของ FE, ref = friend:<id>) — engine หักตามที่ถูกเรียก
+    code: "friend_reading",
+    kind: "spend",
+    qi: 30,
+    grant: { type: "credit", kind: "card_use", credits: 0 },
+    title: "ดูดวงเพื่อน",
+    note: "เปิดดูดวงของเพื่อน 1 คน — จ่ายครั้งเดียว แล้วดูเพื่อนคนนั้นซ้ำได้ฟรี",
+  },
+  {
     code: "course_destiny",
     kind: "spend",
     qi: 500,
