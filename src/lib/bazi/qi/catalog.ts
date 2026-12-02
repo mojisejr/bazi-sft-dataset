@@ -124,6 +124,25 @@ export const QI_EARN_LINES: readonly QiEarnLine[] = [
     title: "ติดตั้งแอปลงหน้าจอ",
     note: "ติดตั้ง MuMate เป็นแอปบนหน้าจอโฮม — ได้ครั้งเดียวตลอดชีพ (ผูกกับบัญชี ลบแล้วติดตั้งใหม่ไม่ได้อีก)",
   },
+  {
+    // 2026-12-02 (CIEL mumate-home-v3-001 slice 12, FOMO 16): เรียนครบทุกบทของคอร์ส — FE จ่ายจากฝั่ง server เอง
+    // (pages/api/course/[slug]/progress) ตอนจดบทสุดท้าย; /api/qi-earn ฝั่ง FE ไม่รับโค้ดนี้. 30 = ค่าทดสอบจาก Figma,
+    // จำนวนจริงทีมเป็นคนตั้ง — แก้ตรงนี้ที่เดียว (หน้าคอร์สอ่านตัวเลขจาก /api/qi/catalog)
+    code: "course_done_calendar",
+    kind: "earn",
+    qi: 30,
+    limit: "once",
+    title: "เรียนจบคอร์ส Win the Day",
+    note: "เรียนครบทุกบทของคอร์สปฏิทิน Win the Day — ได้ครั้งเดียวตลอดชีพ, ระบบจ่ายเองตอนเรียนบทสุดท้ายจบ",
+  },
+  {
+    code: "course_done_life_matrix",
+    kind: "earn",
+    qi: 30,
+    limit: "once",
+    title: "เรียนจบคอร์ส Bazi Life Matrix",
+    note: "เรียนครบทุกบทของคอร์ส Bazi Life Matrix — ได้ครั้งเดียวตลอดชีพ, ระบบจ่ายเองตอนเรียนบทสุดท้ายจบ",
+  },
 ] as const;
 
 /** ── เส้นใช้แต้ม (SPEND / REDEEM) ─────────────────────────────────────── */

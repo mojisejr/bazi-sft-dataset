@@ -73,6 +73,22 @@ describe("earnQi — เพดานต่อเส้น", () => {
     expect(second.balance.qi).toBe(50); // ยอดไม่เพิ่ม
   });
 
+  test("course_done_<slug> (once, FOMO 16): จ่ายครั้งเดียวต่อคอร์ส แยกกันระหว่างคอร์ส", async () => {
+    const { QI_EARN_LINES } = await import("@/lib/bazi/qi/catalog");
+    for (const code of ["course_done_calendar", "course_done_life_matrix"]) {
+      const line = QI_EARN_LINES.find((l) => l.code === code);
+      expect(line?.limit).toBe("once");
+      expect(line!.qi).toBeGreaterThan(0);
+    }
+    const first = await earnQi("u-course", "course_done_calendar");
+    expect(first.awarded).toBe(true);
+    const again = await earnQi("u-course", "course_done_calendar");
+    expect(again.awarded).toBe(false);
+    expect(again.capped).toBe(true);
+    const other = await earnQi("u-course", "course_done_life_matrix");
+    expect(other.awarded).toBe(true);
+  });
+
   test("daily_login (daily): วันเดียวกันได้ครั้งเดียว", async () => {
     const first = await earnQi("u2", "daily_login");
     expect(first.awarded).toBe(true);
