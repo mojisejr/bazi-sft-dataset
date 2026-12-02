@@ -131,6 +131,15 @@ describe("spendQi — หัก + มอบสิทธิ์", () => {
     });
   });
 
+  test("friend_reading (slice 20) → หัก 30, grant ไม่เพิ่มโควตาใด ๆ", async () => {
+    qiBalance.set("reader", 40);
+    const res = await spendQi("reader", "friend_reading", "friend:row-1");
+    expect(res.qi).toBe(30);
+    expect(res.balance.qi).toBe(10);
+    expect(grantEntitlement).toHaveBeenCalledWith("reader", { type: "credit", kind: "card_use", credits: 0 });
+    await expect(spendQi("reader", "friend_reading", "friend:row-2")).rejects.toMatchObject({ status: 409 });
+  });
+
   test("grant ล้ม → refund คืนแต้ม + QiError 500", async () => {
     qiBalance.set("u", 500);
     grantEntitlement.mockRejectedValueOnce(new Error("db down"));
