@@ -123,6 +123,7 @@
     "docx": "^9.7.1",
     "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
+    "heic-decode": "2.1.0",
     "leaflet": "^1.9.4",
     "lunar-javascript": "^1.7.7",
     "motion": "^12.38.0",

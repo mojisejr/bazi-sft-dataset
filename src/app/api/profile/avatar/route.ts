@@ -1,24 +1,22 @@
-import sharp from "sharp";
 import { eq } from "drizzle-orm";
 import { z, ZodError } from "zod";
 
 import { createDbClient } from "@/db/client";
 import { baziUserProfile } from "@/db/schema";
 import { requireMumateClient } from "@/lib/mumate-client";
+import { toAvatarJpeg } from "@/lib/avatar/to-jpeg";
 
 export const runtime = "nodejs";
 
 /**
  * /api/profile/avatar — รูปโปรไฟล์ (edit-personal-info "เปลี่ยนรูปโปรไฟล์")
  *   GET ?anonId=            → bytes รูป (image/jpeg) | 404 ถ้ายังไม่มี
- *   POST {anonId, imageBase64, mime?} → ย่อ 256×256 (sharp, jpeg) → เก็บ base64 ใน DB
+ *   POST {anonId, imageBase64, mime?} → ย่อ 256×256 (sharp, jpeg; HEIC ผ่าน heic-decode) → เก็บ base64 ใน DB
  *
  * เก็บใน DB (avatar_base64) แทน Supabase Storage — เลี่ยง dependency ภายนอกในบางสภาพแวดล้อม.
  * รูปเล็ก (~256px) จึงเหมาะกับ base64 ใน column.
  */
 
-const AVATAR_SIZE = 256;
-const AVATAR_QUALITY = 82;
 /** จำกัด payload ก่อนย่อ ~8MB base64 (~6MB ไฟล์) กัน DoS */
 const MAX_BASE64_LEN = 8 * 1024 * 1024;
 
@@ -70,10 +68,8 @@ export async function POST(request: Request) {
     const raw = body.imageBase64.replace(/^data:[^;]+;base64,/, "");
     let out: Buffer;
     try {
-      out = await sharp(Buffer.from(raw, "base64"))
-        .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: "cover", position: "attention" })
-        .jpeg({ quality: AVATAR_QUALITY, mozjpeg: true })
-        .toBuffer();
+      // slice 24: HEIC (iPhone/Samsung) ที่ sharp อ่านไม่ได้ → ถอดด้วย heic-decode แล้วย่อเหมือนเดิม
+      out = await toAvatarJpeg(Buffer.from(raw, "base64"));
     } catch {
       return Response.json({ error: "ไฟล์รูปไม่ถูกต้อง" }, { status: 400 });
     }

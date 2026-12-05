@@ -16,7 +16,8 @@ const nextConfig: NextConfig = {
 	// sharp (native binary หลาย platform ~19MB/ตัว) + @google/genai (~14MB + google-auth)
 	// ถ้าปล่อยให้ bundle เข้า function จะบวมเกินเพดาน Vercel 250MB (เคสจริง divine-cards/images 352MB).
 	// ประกาศเป็น external → โหลดจาก node_modules ตอน runtime แทนการ bundle เข้าทุก route.
-	serverExternalPackages: ["sharp", "@google/genai"],
+	// heic-decode/libheif-js (slice 24): libheif in wasm (~2 MB JS) — load from node_modules, never bundled.
+	serverExternalPackages: ["sharp", "@google/genai", "heic-decode", "libheif-js"],
 	// compiled-knowledge.json (~42MB) อ่านด้วย fs ตอน runtime (ดู knowledge-loader.ts)
 	// — แนบไฟล์ให้เฉพาะ route ที่ใช้จริง ไม่ให้บวมทุก function
 	outputFileTracingIncludes: {
