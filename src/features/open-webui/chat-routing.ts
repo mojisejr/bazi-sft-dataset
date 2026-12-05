@@ -1,0 +1,36 @@
+// Deterministic chat routing helpers (CIEL mumate-home-v3-001 slice 23, owner 2026-12-05). PURE.
+//
+// 1. extractThaiPhone — pulls a Thai mobile number out of the member's message for the phone reading.
+//    The earlier pattern (0\s?\d…) expected 0 + 1 digit + 3 + 4 = 9 digits, so a 10-digit mobile written as one run
+//    matched only its first 9 digits and was rejected, and a number written with dashes or spaces never matched:
+//    every phone question was answered with "please type your number again".
+// 2. shouldReadDays — a question about choosing a day or a ฤกษ์ must be answered from the chart's real days.
+//    The model's triage sometimes files it under card_reading, and the answer then came from cards with no date.
+
+/** A Thai mobile number (10 digits from 0, or 66 + 9 digits), with or without dashes/spaces; null when none. */
+export function extractThaiPhone(msg: string): string | null {
+  const m = msg.match(/(?<!\d)(?:0\d{2}[\s-]?\d{3}[\s-]?\d{4}|0\d[\s-]?\d{4}[\s-]?\d{4}|66\d{9})(?!\d)/);
+  if (!m) return null;
+  const d = m[0].replace(/\D/g, "");
+  return d.length >= 10 ? d : null;
+}
+
+// Choosing a day: "วันไหนดี", "วันดี", "วันมงคล", "ฤกษ์", "วันที่ดี", "ดีสุด". A bare "มงคล" is not enough:
+// "สีมงคล" / "เลขมงคล" ask for a colour or a number, not a day.
+const DAY_CHOICE_RE = /วันไหน|วันดี|วันมงคล|ฤกษ์|วันที่ดี|ดีสุด/;
+// The member asked for cards or a เซียมซี by name: that request wins.
+const EXPLICIT_CARDS_RE = /เปิดไพ่|จับไพ่|ขอไพ่|ดูไพ่|เซียมซี|เสี่ยงทาย|เสี่ยงเซียม/;
+
+export function isDayChoiceQuestion(message?: string | null): boolean {
+  return typeof message === "string" && DAY_CHOICE_RE.test(message);
+}
+
+/** true when triage filed a day-choice question away from the chart and nothing asked for cards by name */
+export function shouldReadDays(message: string | null | undefined, topicId: string): boolean {
+  if (typeof message !== "string") return false;
+  if (!isDayChoiceQuestion(message) || EXPLICIT_CARDS_RE.test(message)) return false;
+  return topicId === "card_reading" || topicId === "off_topic" || topicId === "chit_chat";
+}
+
+/** the chart topic that answers "which day" with real days (reading-bridge sends it to the time seam) */
+export const DAY_CHOICE_TOPIC_ID = "turning_points";
