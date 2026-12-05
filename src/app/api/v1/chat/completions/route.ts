@@ -16,6 +16,7 @@ import {
   OpenWebUiGeminiError,
 } from "@/features/open-webui/gemini-adapter";
 import { readHouseNumber, readPhoneNumber, type HouseNumberReading, type PhoneReading } from "@/lib/bazi/phone-number";
+import { DAY_CHOICE_TOPIC_ID, extractThaiPhone, shouldReadDays } from "@/features/open-webui/chat-routing";
 import { readDream, type DreamReading } from "@/lib/bazi/dream/engine";
 import { readHoneycomb, detectLuckyCombos, type HoneycombReading } from "@/lib/bazi/honeycomb/pyramid";
 import phoneDigitJson from "@/lib/bazi/data/phone/phone-digit-meanings.json";
@@ -50,13 +51,8 @@ import {
   type GlassBoxTrace,
 } from "@/features/open-webui/sse-streamer";
 
-// เลขศาสตร์เบอร์ (เอ็ม 2026-09-22): ดึงเบอร์มือถือไทยจากข้อความ (0xx-xxx-xxxx / 0xxxxxxxxx / 66xxxxxxxxx)
-function extractThaiPhone(msg: string): string | null {
-  const m = msg.match(/0\s?\d[\s-]?\d{3}[\s-]?\d{4}|0\d{9}|66\d{9}/);
-  if (!m) return null;
-  const d = m[0].replace(/\D/g, "");
-  return d.length >= 10 ? d : null;
-}
+// เลขศาสตร์เบอร์ (เอ็ม 2026-09-22): ดึงเบอร์มือถือไทยจากข้อความ — ย้ายไป chat-routing.ts (slice 23, 2026-12-05:
+// แบบเดิมจับได้แค่ 9 หลัก เบอร์มือถือ 10 หลักจึงไม่เคยผ่าน)
 // ย่อผลถอดเลขศาสตร์ให้ LLM อธิบายต่อ (คู่ปิดท้าย = น้ำหนักมากสุด + คู่เด่น 2 + เลขที่พบบ่อย พร้อมความหมาย งาน/เงิน/รัก)
 function formatPhoneReadingForChat(r: PhoneReading): string {
   const lines: string[] = [`เบอร์ (9 หลักนัยสำคัญ): ${r.normalized}`];
@@ -549,6 +545,16 @@ export async function POST(req: Request) {
       isGuidance = true;
     }
 
+    // slice 23 (owner 2026-12-05): "วันไหนดี/ฤกษ์" ต้องตอบจากวันจริงในดวงเสมอ — triage (LLM) บางครั้งจัดไป card_reading
+    // แล้วคำตอบกลายเป็นไพ่ที่ไม่มีวันที่. ถ้าผู้ใช้ขอไพ่/เซียมซีเอง หรือเป็นเรื่องสถานที่/ขอคำชี้แนะ ไม่แตะ.
+    if (!isFengshui && !isGuidance && shouldReadDays(result.latestUserMessage.content, triage.topicId)) {
+      console.log("[open-webui] day-choice reclaims from", { was: triage.topicId });
+      triage.topicId = DAY_CHOICE_TOPIC_ID;
+      triage.requiresBaziConsult = true;
+      triage.classification.requiresBaziConsult = true;
+      triage.classification.intent = topicIdToDomain(DAY_CHOICE_TOPIC_ID);
+    }
+
     let calculatedState: BaziStatePayload | null = null;
 
     if (triage.requiresBaziConsult && triage.extraction.isComplete && triage.extraction.rawInput) {
@@ -655,6 +661,7 @@ export async function POST(req: Request) {
       triage.topicId === "card_reading" &&
       !isFengshui &&
       !executionContext.hasDreamData &&
+      !executionContext.hasPhoneData && // slice 23: a phone reading answers from the number, not from cards too
       !executionContext.hasCardReadingData &&
       !executionContext.hasTarotData
     ) {
