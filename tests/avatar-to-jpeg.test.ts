@@ -3,7 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, test } from "vitest";
 
-import { AVATAR_SIZE, looksLikeHeif, toAvatarJpeg } from "@/lib/avatar/to-jpeg";
+import { AVATAR_SIZE, looksLikeHeif, MAX_HEIC_PIXELS, PictureTooLargeError, toAvatarJpeg } from "@/lib/avatar/to-jpeg";
 
 // CIEL mumate-home-v3-001 slice 24 (owner 2026-12-05): profile photos from iPhone/Samsung arrive as HEIC, which the
 // prebuilt sharp cannot read; they failed as "ไฟล์รูปไม่ถูกต้อง" whatever their size.
@@ -25,6 +25,13 @@ describe("toAvatarJpeg", () => {
     expect([meta.format, meta.width, meta.height]).toEqual(["jpeg", AVATAR_SIZE, AVATAR_SIZE]);
     const { dominant } = await sharp(out).stats();
     expect(dominant.b).toBeGreaterThan(dominant.r); // the blue fixture survives decoding
+  }, 30_000);
+
+  test("a HEIC with more pixels than the limit is refused before it is decoded (slice 29)", async () => {
+    await expect(toAvatarJpeg(heic, 100)).rejects.toBeInstanceOf(PictureTooLargeError);
+    // the default lets through the largest photo a phone takes by default, and stops a 48-megapixel one
+    expect(MAX_HEIC_PIXELS).toBeGreaterThan(6048 * 4032);
+    expect(MAX_HEIC_PIXELS).toBeLessThan(8064 * 6048);
   }, 30_000);
 
   test("bytes that are not a picture still fail", async () => {
