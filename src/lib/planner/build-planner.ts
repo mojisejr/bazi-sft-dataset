@@ -10,7 +10,7 @@ import { COLOR_BY_ELEMENT, MU_LOCATIONS, type MuLocation } from "@/lib/bazi/cons
 import { annualGanzhi } from "@/lib/bazi/annual-ganzhi";
 import { buildAlmanacDay } from "@/lib/bazi/almanac/almanac-engine";
 import { resolveChapterBoxes } from "@/lib/bazi/chapter-newdata-map";
-import { buildLifePath } from "@/lib/bazi/life-path";
+import { buildLifePath, QI_STAGE } from "@/lib/bazi/life-path";
 import { buildManVsDayMonth, type ManPillars } from "@/lib/bazi/manvsday";
 import { applyMatchingOverrides } from "@/lib/bazi/matching-overlay";
 import { getMatchingMap } from "@/lib/bazi/matching.server";
@@ -200,7 +200,7 @@ export async function buildPlanner(input: PlannerInput): Promise<PlannerData> {
       yearBE: y + 543,
       stem: g.stem,
       branch: g.branch,
-      stage: resolveDisplayTwelveQiStage(dm, g.branch) ?? "",
+      stage: ((s) => QI_STAGE[s] ?? s)(resolveDisplayTwelveQiStage(dm, g.branch) ?? ""),
       age: y - birthYear + 1,
       current: y === input.year,
     };

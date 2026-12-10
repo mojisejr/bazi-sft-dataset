@@ -68,7 +68,7 @@ const QI_SCORE: Record<string, number> = {
 const DEFAULT_SCORE = 60;
 
 /** แผนที่ 12 เชี่ยงแซ → "คำไทย" ตามที่ซินแสนุ้ยกำหนด (2026-09-22) — 1 เชี่ยงแซ = 1 คำ (ไม่ยุบเป็น 7) */
-const QI_STAGE: Record<string, LifePathStageWord> = {
+export const QI_STAGE: Record<string, LifePathStageWord> = {
   เชี่ยงแซ: "พัฒนา", // 長生
   หมกยก: "สะสาง", // 墓 (ซินแส: สะสาง/ลุ่มหลง)
   กวงตั่ว: "บัณฑิต", // 冠帶
