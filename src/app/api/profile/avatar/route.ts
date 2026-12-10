@@ -4,7 +4,7 @@ import { z, ZodError } from "zod";
 import { createDbClient } from "@/db/client";
 import { baziUserProfile } from "@/db/schema";
 import { requireMumateClient } from "@/lib/mumate-client";
-import { toAvatarJpeg } from "@/lib/avatar/to-jpeg";
+import { PictureTooLargeError, toAvatarJpeg } from "@/lib/avatar/to-jpeg";
 
 export const runtime = "nodejs";
 
@@ -70,7 +70,10 @@ export async function POST(request: Request) {
     try {
       // slice 24: HEIC (iPhone/Samsung) ที่ sharp อ่านไม่ได้ → ถอดด้วย heic-decode แล้วย่อเหมือนเดิม
       out = await toAvatarJpeg(Buffer.from(raw, "base64"));
-    } catch {
+    } catch (error) {
+      if (error instanceof PictureTooLargeError) {
+        return Response.json({ error: "รูปมีความละเอียดสูงเกินไป ลองเลือกรูปที่เล็กลง" }, { status: 413 });
+      }
       return Response.json({ error: "ไฟล์รูปไม่ถูกต้อง" }, { status: 400 });
     }
 
