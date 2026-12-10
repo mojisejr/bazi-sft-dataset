@@ -247,7 +247,8 @@ export default function OpsAdminPage() {
         <h1 style={{ fontSize: isMobile ? 17 : 20, margin: 0 }}>Admin หลังบ้าน · จัดการผู้ใช้</h1>
         <span style={{ color: C.sub, fontSize: 12 }}>เขียน DB ตรง</span>
         {adminName && <span style={{ color: C.accent, fontSize: 13 }}>· {adminName}</span>}
-        <button style={{ ...btn(C.border), marginLeft: "auto", fontWeight: 500 }} onClick={() => { window.localStorage.removeItem("ops_secret"); window.localStorage.removeItem("ops_name"); setReady(false); setUsers([]); setSelected(null); }}>ออกจากระบบ</button>
+        <a href="/ops/planner" style={{ ...btn(C.border), marginLeft: "auto", fontWeight: 500, textDecoration: "none" }}>📒 ทำแพลนเนอร์</a>
+        <button style={{ ...btn(C.border), fontWeight: 500 }} onClick={() => { window.localStorage.removeItem("ops_secret"); window.localStorage.removeItem("ops_name"); setReady(false); setUsers([]); setSelected(null); }}>ออกจากระบบ</button>
       </div>
 
       {flash && (
