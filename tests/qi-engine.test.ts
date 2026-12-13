@@ -8,11 +8,13 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // ── in-memory qi wallet (แทน applyLedger จริง) ───────────────────────────
 const qiBalance = new Map<string, number>();
-function applyLedgerFake(input: { anonId: string; qiDelta?: number }) {
+const ledgerRows: Array<{ anonId: string; qiDelta: number; reason: string; ref: string | null }> = [];
+function applyLedgerFake(input: { anonId: string; qiDelta?: number; reason?: string; ref?: string | null }) {
   const cur = qiBalance.get(input.anonId) ?? 0;
   const next = cur + (input.qiDelta ?? 0);
   if (next < 0) return Promise.resolve(null); // กันติดลบ
   qiBalance.set(input.anonId, next);
+  ledgerRows.push({ anonId: input.anonId, qiDelta: input.qiDelta ?? 0, reason: input.reason ?? "", ref: input.ref ?? null });
   return Promise.resolve({ coins: 0, xp: 0, qi: next });
 }
 
@@ -22,6 +24,13 @@ vi.mock("@/lib/bazi/manifest/ledger", () => ({
     Promise.resolve({ coins: 0, xp: 0, qi: qiBalance.get(anonId) ?? 0 }),
   ),
   levelOfXp: () => ({ level: 1, nextLevelXp: 1000, levelStartXp: 0 }),
+  netQiForRef: vi.fn((anonId: string, reasons: string[], ref: string) =>
+    Promise.resolve(
+      ledgerRows
+        .filter((r) => r.anonId === anonId && r.ref === ref && reasons.includes(r.reason))
+        .reduce((n, r) => n + r.qiDelta, 0),
+    ),
+  ),
 }));
 
 // ── grant สิทธิ์ (mock — ทำให้ throw ได้เพื่อทดสอบ refund) ─────────────────
@@ -56,6 +65,7 @@ const { earnQi, spendQi, QiError } = await import("@/lib/bazi/qi/engine");
 
 beforeEach(() => {
   qiBalance.clear();
+  ledgerRows.length = 0;
   claims.clear();
   grantEntitlement.mockReset();
   grantEntitlement.mockResolvedValue(undefined);
@@ -145,5 +155,38 @@ describe("spendQi — หัก + มอบสิทธิ์", () => {
     grantEntitlement.mockRejectedValueOnce(new Error("db down"));
     await expect(spendQi("u", "course_destiny")).rejects.toMatchObject({ status: 500 });
     expect(qiBalance.get("u")).toBe(500); // หัก 500 แล้วคืน 500
+  });
+});
+
+describe("spendQi once — a lost answer never charges twice (home v3 slice 31)", () => {
+  test("the same code and ref is charged once; the second ask returns the standing spend", async () => {
+    qiBalance.set("reader", 100);
+    const first = await spendQi("reader", "friend_reading", "friend:row-1", { once: true });
+    expect(first.balance.qi).toBe(70);
+    expect(first.repeated).toBeUndefined();
+    const again = await spendQi("reader", "friend_reading", "friend:row-1", { once: true });
+    expect(again).toMatchObject({ qi: 30, repeated: true });
+    expect(qiBalance.get("reader")).toBe(70);
+    // another friend is another spend
+    await spendQi("reader", "friend_reading", "friend:row-2", { once: true });
+    expect(qiBalance.get("reader")).toBe(40);
+  });
+
+  test("a refunded spend does not stand: the next ask charges", async () => {
+    qiBalance.set("u", 100);
+    grantEntitlement.mockRejectedValueOnce(new Error("db down"));
+    await expect(spendQi("u", "friend_reading", "friend:row-9", { once: true })).rejects.toMatchObject({ status: 500 });
+    expect(qiBalance.get("u")).toBe(100);
+    const r = await spendQi("u", "friend_reading", "friend:row-9", { once: true });
+    expect(r.repeated).toBeUndefined();
+    expect(qiBalance.get("u")).toBe(70);
+  });
+
+  test("without once a ref may be charged again (streak_restore and others rely on it); once needs a ref", async () => {
+    qiBalance.set("r", 100);
+    await spendQi("r", "friend_reading", "friend:row-1");
+    await spendQi("r", "friend_reading", "friend:row-1");
+    expect(qiBalance.get("r")).toBe(40);
+    await expect(spendQi("r", "friend_reading", null, { once: true })).rejects.toMatchObject({ status: 400 });
   });
 });

@@ -7,7 +7,7 @@
 import { createDbClient } from "@/db/client";
 import { baziQiClaim } from "@/db/schema";
 import { todayBangkok } from "@/lib/bazi/manifest/dates";
-import { applyLedger, getWallet, type WalletBalance } from "@/lib/bazi/manifest/ledger";
+import { applyLedger, getWallet, netQiForRef, type WalletBalance } from "@/lib/bazi/manifest/ledger";
 import {
   QI_EARN_BY_CODE,
   QI_SPEND_BY_CODE,
@@ -79,12 +79,35 @@ export type SpendResult = {
   qi: number;
   balance: WalletBalance;
   grant: EntitlementGrant;
+  /** true = this code and ref were already paid for (once); nothing was taken this time */
+  repeated?: boolean;
+};
+
+export type SpendOptions = {
+  /**
+   * Charge a code and ref at most once (home v3 slice 31, friend reading). A caller whose connection dropped after the
+   * spend landed asks again with the same ref and gets the standing spend back instead of paying twice. A refunded
+   * spend does not stand. Opt-in: streak_restore and others reuse a ref on purpose.
+   */
+  once?: boolean;
 };
 
 /** ใช้แต้มเส้น spend — หัก + มอบสิทธิ์; grant ล้ม → refund */
-export async function spendQi(anonId: string, code: string, ref?: string | null): Promise<SpendResult> {
+export async function spendQi(
+  anonId: string,
+  code: string,
+  ref?: string | null,
+  options: SpendOptions = {},
+): Promise<SpendResult> {
   const line = QI_SPEND_BY_CODE.get(code);
   if (!line) throw new QiError(`ไม่รู้จักเส้นใช้แต้ม: ${code}`, 404);
+
+  if (options.once) {
+    if (!ref) throw new QiError("once needs a ref", 400);
+    if ((await netQiForRef(anonId, [`qi:spend:${code}`, `qi:refund:${code}`], ref)) < 0) {
+      return { code, qi: line.qi, balance: await getWallet(anonId), grant: line.grant, repeated: true };
+    }
+  }
 
   // แอดมินตั้งฟีเจอร์นี้ "ไม่จำกัด (ไม่หัก QI)" → มอบสิทธิ์ตามปกติ แต่ไม่หักแต้ม
   if (await isFeatureUnlimited(anonId, code)) {
