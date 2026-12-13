@@ -80,3 +80,22 @@ export async function getWallet(anonId: string): Promise<WalletBalance> {
     ? { coins: rows[0].coins, xp: rows[0].xp, qi: rows[0].qi }
     : { coins: 0, xp: 0, qi: 0 };
 }
+
+/**
+ * Net Qi of the ledger rows with these reasons and this ref (home v3 slice 31). Below zero = a spend under this ref
+ * still stands; zero = none, or it was refunded. Lets a caller that lost a spend's answer ask again without paying twice.
+ */
+export async function netQiForRef(anonId: string, reasons: string[], ref: string): Promise<number> {
+  const db = createDbClient();
+  const rows = await db
+    .select({ net: sql<number>`coalesce(sum(${baziLedgerTxn.qiDelta}), 0)::int` })
+    .from(baziLedgerTxn)
+    .where(
+      and(
+        eq(baziLedgerTxn.anonId, anonId),
+        eq(baziLedgerTxn.ref, ref),
+        sql`${baziLedgerTxn.reason} in (${sql.join(reasons.map((r) => sql`${r}`), sql`, `)})`,
+      ),
+    );
+  return Number(rows[0]?.net ?? 0);
+}
