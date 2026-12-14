@@ -8,6 +8,7 @@ import { todayBangkok } from "@/lib/bazi/manifest/dates";
 import { applyLedger } from "@/lib/bazi/manifest/ledger";
 import { ELEMENT_ORDER, GUIDE_CHAPTER_BONUS, MISSION_BY_ID, MISSION_DEFS, type MissionDef } from "@/lib/bazi/manifest/missions";
 import { earnQi } from "@/lib/bazi/qi/engine";
+import { goalReferees } from "@/lib/friends/element-goal-friends";
 import { STEM_TO_ELEMENT } from "@/lib/bazi/symbolic-engine.constants";
 import { createDbKnowledgeRepository } from "@/lib/bazi/symbolic-engine.repository";
 import { requireMumateClient } from "@/lib/mumate-client";
@@ -79,7 +80,11 @@ export async function GET(request: Request) {
     // ตัวเดียวกับที่โชว์บนโปรไฟล์/มาสคอต ไม่ใช่ธาตุปีเกิด (year stem) เดิมที่ทำให้ธาตุที่สะสมไม่ตรงกับที่เพื่อนเห็น.
     // day-master ขึ้นกับวันเกิดเป็นหลัก แต่ใช้เวลาเกิดจริงด้วยเพื่อให้ตรงเป๊ะกับโปรไฟล์ (กันเคสเวลาใกล้เที่ยงคืน).
     const elements = new Set<string>();
-    if (redemptions.length) {
+    // D9 (slice 31): once friend requests are open, only friends who accepted and share their element count.
+    // Unreadable → every invitee, as before requests existed.
+    const allReferees = redemptions.map((r) => r.referee);
+    const counted = await goalReferees(db, anonId, allReferees).catch(() => allReferees);
+    if (counted.length) {
       const profs = await db
         .select({
           birthDate: baziUserProfile.birthDate,
@@ -89,7 +94,7 @@ export async function GET(request: Request) {
           birthProvince: baziUserProfile.birthProvince,
         })
         .from(baziUserProfile)
-        .where(inArray(baziUserProfile.anonId, redemptions.map((r) => r.referee)));
+        .where(inArray(baziUserProfile.anonId, counted));
       const repository = createDbKnowledgeRepository();
       // 1) birth-signature ต่อเพื่อน (ข้ามคนไม่มีวันเกิด) — sig = ตัวเดียวกับที่ป้อน engine
       const inputs = profs
