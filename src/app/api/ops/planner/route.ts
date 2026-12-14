@@ -23,7 +23,9 @@ const Schema = z.object({
 
 export async function POST(req: Request) {
   const secret = process.env.OPS_ADMIN_SECRET;
-  if (!secret || req.headers.get("x-ops-secret") !== secret) {
+  // เปิดหลังบ้านบนเครื่องตัวเอง (next dev + เรียกจาก localhost) ไม่ต้องล็อกอิน — บนเซิร์ฟเวอร์จริงยังต้องใช้ secret เหมือนเดิม
+  const localDev = process.env.NODE_ENV !== "production" && /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.get("host") ?? "");
+  if (!localDev && (!secret || req.headers.get("x-ops-secret") !== secret)) {
     return Response.json({ error: "Unauthorized." }, { status: 401 });
   }
   const parsed = Schema.safeParse(await req.json().catch(() => ({})));
