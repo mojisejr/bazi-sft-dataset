@@ -38,6 +38,7 @@ import {
 import { readEbook, type EbookCard } from "./ebook";
 import { queryAiBuckets, queryPeople, queryPeopleTotals, shapeFeatureCard, type FeatureCard } from "./features";
 import type { BdashRange } from "./range";
+import { readReports, type ReportCard } from "./reports";
 import { fillQiDays, shapeCohorts, shapePayments } from "./shape";
 import type { BdashCohort, BdashPayer, BdashPayerSummary, BdashPaymentRow, BdashQiDay } from "./types";
 import { byMethod, shapePayers } from "./view";
@@ -50,7 +51,7 @@ const CACHE_MAX = 60;
 
 export class RangeTooHeavyError extends Error {}
 
-type Page = "overview" | "stay" | "money" | "features" | "chat" | "ebook";
+type Page = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports";
 
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
@@ -237,3 +238,6 @@ export const loadOverview = (range: BdashRange, opts?: Parameters<typeof cached>
 
 export const loadEbook = (range: BdashRange, opts?: Parameters<typeof cached>[3]) =>
   cached<EbookCard>("ebook", range, (q) => readEbook(q, range), opts);
+
+export const loadReports = (range: BdashRange, opts?: Parameters<typeof cached>[3]) =>
+  cached<ReportCard>("reports", range, (q) => readReports(q, range), opts);

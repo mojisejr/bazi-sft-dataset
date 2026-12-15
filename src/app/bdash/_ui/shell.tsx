@@ -1,4 +1,4 @@
-// bdash โครงที่ทุกเมนูใช้ร่วม (mumate-bdash-v2-001 slice 2): หัวหน้า, แถบช่วงเวลา, เมนู 5 หน้า
+// bdash โครงที่ทุกเมนูใช้ร่วม (mumate-bdash-v2-001 slice 2): หัวหน้า, แถบช่วงเวลา, เมนูทุกหน้า
 // (มือถือ = แถบล่าง, คอม = แท็บบน) — ช่วงที่เลือกอยู่ในลิงก์ของทุกเมนู. ไม่มี JavaScript ฝั่งเครื่อง.
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -25,7 +25,7 @@ export async function openBdash(searchParams: SearchParams, opts?: { presets?: r
   return parseRange(await searchParams, todayBangkok(), opts);
 }
 
-export type MenuKey = "overview" | "stay" | "money" | "features" | "chat" | "ebook";
+export type MenuKey = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports";
 
 export const MENUS: ReadonlyArray<{ key: MenuKey; path: string; label: string; question: string; icon: string }> = [
   { key: "overview", path: "/bdash", label: "ภาพรวม", question: "ธุรกิจเป็นอย่างไร และอะไรเปลี่ยน", icon: "home" },
@@ -35,6 +35,8 @@ export const MENUS: ReadonlyArray<{ key: MenuKey; path: string; label: string; q
   { key: "chat", path: "/bdash/chat", label: "แชตถามอะไร", question: "คนสนใจเรื่องไหน ถามเรื่องวันนี้หรือทั้งปี", icon: "chat" },
   // mumate-manychat-ebook-001 slice 4 — เมนูนี้ลบออกได้ทั้งเมนู (บรรทัดนี้ + /bdash/ebook + lib/bdash/ebook.ts)
   { key: "ebook", path: "/bdash/ebook", label: "ขาย E-Book", question: "ขายได้กี่เล่ม คนหลุดตรงไหน ทำไมกดซื้อแล้วไม่โอน และคนโอนช่วงไหนของวัน", icon: "book" },
+  // mumate-home-v3-001 slice 35 — รายงานพฤติกรรมระหว่างเพื่อนในแอป (อ่านอย่างเดียว ไม่มีปุ่มจัดการ)
+  { key: "reports", path: "/bdash/reports", label: "รายงานเพื่อน", question: "มีใครโดนรายงานไหม และควรดูใครก่อน", icon: "flag" },
 ];
 
 export const menu = (key: MenuKey) => MENUS.find((m) => m.key === key)!;
@@ -88,6 +90,12 @@ const ICONS: Record<string, React.ReactNode> = {
       <path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z" />
       <path d="M4 21V5" />
       <path d="M8 7h6M8 11h6" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" />
     </>
   ),
 };
