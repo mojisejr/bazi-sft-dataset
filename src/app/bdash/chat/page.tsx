@@ -1,10 +1,23 @@
 // /bdash/chat — แชตถามอะไร (mumate-bdash-v2-001 slice 4, plan 0.4): การ์ดหัวข้อ (mate_ai_chat_meta ทุกแชต ไม่มีข้อความ)
 // และการ์ดคำถามจริง (ai_question_log ของทีม อ่านอย่างเดียว เฉพาะคนที่ยินยอมรุ่นที่ครอบคลุมการวิเคราะห์เพื่อพัฒนาบริการ).
-// ไม่มีปุ่มติดป้าย ลบ หรือ export — งานพวกนั้นอยู่ที่ /ops. ตัวกรองเป็นฟอร์ม GET ธรรมดา ไม่มี JavaScript ฝั่งเครื่อง.
-import { CHAT_FROM, parseQuestionFilter, QUESTIONS_MAX, SEARCH_MAX, topicTh, type QuestionCard, type TopicCard, type TopicRow } from "@/lib/bdash/chat";
+// ไม่มีปุ่มติดป้ายหรือลบ — งานพวกนั้นอยู่ที่ /ops. ตัวกรองเป็นฟอร์ม GET ธรรมดา ไม่มี JavaScript ฝั่งเครื่อง.
+// slice 5 (plan 0.5): การ์ดคำถามจริงมีปุ่มดาวน์โหลด CSV (/bdash/chat/export) ตามช่วงและตัวกรองเดียวกัน.
+import {
+  CHAT_FROM,
+  EXPORT_FROM_DAY,
+  EXPORT_MAX,
+  exportHref,
+  parseQuestionFilter,
+  QUESTIONS_MAX,
+  SEARCH_MAX,
+  topicTh,
+  type QuestionCard,
+  type TopicCard,
+  type TopicRow,
+} from "@/lib/bdash/chat";
 import { loadChat } from "@/lib/bdash/live";
 import type { BdashRange } from "@/lib/bdash/range";
-import { int, thDate } from "@/lib/bdash/view";
+import { int, thDate, thDateYy } from "@/lib/bdash/view";
 
 import { LineChart } from "../_ui/charts";
 import { bdashMetadata, BdashShell, extra, openBdash, readOrHeavy, ShowAll, TooHeavy, type SearchParams } from "../_ui/shell";
@@ -223,6 +236,20 @@ function Questions({ card, range }: { card: QuestionCard; range: BdashRange }) {
             <b className="num">{int(card.questions)}</b> คำถามจาก <b className="num">{int(card.people)}</b> คน{filtered ? "ที่ตรงตัวกรอง" : ""}ในช่วงนี้
             {card.more ? ` · แสดง ${QUESTIONS_MAX} คำถามล่าสุด` : ""}
           </p>
+
+          {card.questions > 0 ? (
+            <div className="bd-dl">
+              <a href={exportHref(range, card.filter)} download>
+                ดาวน์โหลด CSV
+              </a>
+              <span className="bd-sub">
+                ได้ทุกคำถามที่ตรงช่วง{filtered ? "และตัวกรอง" : ""}นี้ เปิดได้ใน Excel และ Google Sheets · ในไฟล์มีวันเวลา หัวข้อ ผู้ช่วย และคำถาม ไม่มีชื่อหรือรหัสสมาชิก ·
+                ใช้ภายในทีมเท่านั้น
+                {range.from < EXPORT_FROM_DAY ? ` · ไฟล์เริ่มตั้งแต่ ${thDateYy(EXPORT_FROM_DAY)}` : ""}
+                {card.questions > EXPORT_MAX ? ` · ไฟล์หนึ่งมีได้สูงสุด ${int(EXPORT_MAX)} คำถามล่าสุด` : ""}
+              </span>
+            </div>
+          ) : null}
 
           {card.rows.length === 0 ? (
             <p className="bd-hint">{filtered ? "ไม่มีคำถามที่ตรงตัวกรองในช่วงนี้" : "ยังไม่มีคำถามในช่วงนี้"}</p>

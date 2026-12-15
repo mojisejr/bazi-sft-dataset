@@ -257,8 +257,8 @@ export const consentSubjects = (rows: ConsenterSqlRow[]): { subject: string; sin
 const escapeLike = (s: string): string => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 /** เงื่อนไขร่วม: เฉพาะคนที่ยินยอมรุ่นนี้ ถามหลังยินยอม และอยู่ในช่วง (+ ตัวกรอง) */
-function consentedQuestions(subjects: { subject: string; since: string }[], from: string, to: string, filter: QuestionFilter): SQL {
-  const parts: SQL[] = [sql`l.created_at >= ${bkkStart(from)}`, sql`l.created_at < ${bkkStart(addDays(to, 1))}`];
+function consentedQuestions(subjects: { subject: string; since: string }[], from: string, to: string, filter: QuestionFilter, extra: SQL[] = []): SQL {
+  const parts: SQL[] = [sql`l.created_at >= ${bkkStart(from)}`, sql`l.created_at < ${bkkStart(addDays(to, 1))}`, ...extra];
   if (filter.topic) parts.push(filter.topic === "unknown" ? sql`l.topic_id IS NULL` : sql`l.topic_id = ${filter.topic}`);
   if (filter.q) parts.push(sql`l.question ILIKE ${`%${escapeLike(filter.q)}%`}`);
   return sql`
@@ -345,4 +345,62 @@ export function shapeQuestionCard(
     topics: topics.map((t) => ({ topic: t.topic, label: topicTh(t.topic), questions: num(t.questions) })),
     filter,
   };
+}
+
+// ── ดาวน์โหลดคำถาม (slice 5, plan 0.5): ไฟล์ CSV ของคำถามชุดเดียวกับการ์ด — เงื่อนไขยินยอมเดียวกัน ไม่มี subject/member id ──
+
+/** ไฟล์เริ่มหลังขั้นตอนเกลาด้วยโมเดล (แทนชื่อ วันที่ สถานที่) ขึ้น production เมื่อ 2026-10-24T02:14:38Z — แถวก่อนนั้นผ่านแค่ตัวกรองรูปแบบ */
+export const EXPORT_FROM = "2026-10-24T02:15:00Z";
+/** วันไทยของ EXPORT_FROM — ใช้บอกบนการ์ดเมื่อช่วงที่เลือกเริ่มก่อนวันนี้ */
+export const EXPORT_FROM_DAY = "2026-10-24";
+/** เพดานแถวต่อไฟล์ — เกินนี้ได้คำถามล่าสุดเท่านี้ และบรรทัดสุดท้ายของไฟล์บอกว่าถูกตัด */
+export const EXPORT_MAX = 20_000;
+
+export type ExportSqlRow = { question: string; topic_id: string | null; persona: string | null; at: string };
+
+/** อ่านเกินเพดาน 1 แถว เพื่อรู้ว่าถูกตัดหรือไม่ */
+export async function queryExportQuestions(
+  db: Exec,
+  subjects: { subject: string; since: string }[],
+  from: string,
+  to: string,
+  filter: QuestionFilter,
+): Promise<ExportSqlRow[]> {
+  return rowsOf<ExportSqlRow>(
+    await db.execute(sql`
+      SELECT l.question, l.topic_id, l.persona, to_char(l.created_at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD HH24:MI') AS at
+        FROM ${consentedQuestions(subjects, from, to, filter, [sql`l.created_at >= ${EXPORT_FROM}::timestamptz`])}
+       ORDER BY l.created_at DESC LIMIT ${EXPORT_MAX + 1}`),
+  );
+}
+
+/** persona ที่แชตบันทึก (mu/mi) → ชื่อผู้ช่วยที่ทีมเรียก */
+export const personaTh = (p: string | null): string => (p === "mu" ? "เสี่ยวมู่" : p === "mi" ? "เสี่ยวมี่" : "ไม่ระบุ");
+
+/** ช่องที่ขึ้นต้นด้วย = + - @ (หรือ tab/CR) โปรแกรมตารางจะรันเป็นสูตร — นำหน้าด้วย ' ให้เป็นข้อความ · แล้วครอบด้วย " เมื่อมี , " หรือขึ้นบรรทัด */
+export function csvCell(value: string): string {
+  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+export const EXPORT_HEADER = ["วันเวลา (เวลาไทย)", "หัวข้อ", "ผู้ช่วย", "คำถาม"] as const;
+export const exportCutNote = `ไฟล์นี้ตัดที่ ${EXPORT_MAX} คำถามล่าสุด ยังมีคำถามที่เก่ากว่านี้ในช่วงที่เลือก ให้เลือกช่วงที่สั้นลงเพื่อดาวน์โหลดส่วนที่เหลือ`;
+
+/** CSV ที่ Excel และ Google Sheets เปิดภาษาไทยได้ (UTF-8 มี BOM, CRLF) · หนึ่งแถวต่อหนึ่งคำถาม ใหม่สุดก่อน */
+export function questionsCsv(rows: ExportSqlRow[]): { body: string; rows: number; cut: boolean } {
+  const cut = rows.length > EXPORT_MAX;
+  const kept = cut ? rows.slice(0, EXPORT_MAX) : rows;
+  const lines = [EXPORT_HEADER.map(csvCell).join(",")];
+  for (const r of kept) lines.push([r.at, topicTh(r.topic_id), personaTh(r.persona), r.question].map(csvCell).join(","));
+  if (cut) lines.push(csvCell(exportCutNote));
+  return { body: `\uFEFF${lines.join("\r\n")}\r\n`, rows: kept.length, cut };
+}
+
+/** ลิงก์ดาวน์โหลดที่พาช่วงและตัวกรองของหน้าไปด้วย */
+export function exportHref(range: Pick<BdashRange, "query">, filter: QuestionFilter): string {
+  const extra = new URLSearchParams();
+  if (filter.topic) extra.set("topic", filter.topic);
+  if (filter.q) extra.set("q", filter.q);
+  const tail = extra.toString();
+  return `/bdash/chat/export?${range.query}${tail ? `&${tail}` : ""}`;
 }
