@@ -55,6 +55,7 @@ type AlmanacDay = {
   dayDirections: { fortune: string; patrons: { degree: string; zodiac: string }[]; bad: string } | null;
   note: string | null;
   strength: Strength;
+  dayPercent?: { pct: number };
 };
 type RuleEntry = { id: string; name: string; [k: string]: unknown };
 type AlmanacMonth = { yearBE: number; month: number; days: AlmanacDay[] };
@@ -489,6 +490,12 @@ export function AlmanacWorkspace() {
           <dt>กำลัง (ดิถี)</dt>
           <dd>{pct(day.strength.ratioDay)}</dd>
         </div>
+        {day.dayPercent && (
+          <div>
+            <dt>% ของวัน (สูตรใหม่)</dt>
+            <dd>{day.dayPercent.pct.toFixed(1)}%</dd>
+          </div>
+        )}
       </dl>
 
       {day.dayStars.length > 0 && (

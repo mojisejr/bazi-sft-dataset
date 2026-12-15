@@ -2,13 +2,12 @@
  * คะแนน "สากล" ของวัน (คุณภาพวัน — ไม่ขึ้นกับดวงใคร) คู่กับ % เฉพาะบุคคล (man-vs-day)
  * Kittipon 2026-10-20: หน้ารายละเอียดวันโชว์ 2 วง "สากล | เฉพาะบุคคล" แบบปฏิทิน 通勝
  *
- * ไม่แต่งสูตรใหม่: ใช้ "กำลังดิถีวัน" (strength.ratioDay) ที่ปฏิทินต้นฉบับของซินแสใช้อยู่แล้ว —
- * กลุ่ม D = 十二長生(ก้านวัน@กิ่งวัน) + 黃道(กิ่งเดือน→วัน) + 黃道(กิ่งปี→วัน) + 建除(กิ่งเดือน→วัน)
- * จากตาราง legend ของซินแส (stage / hour-god / jianchu). 帝旺 = 110 ทำให้เกิน 100 ได้ → ตัดที่ 100
- * เกณฑ์คำ (ร่าง รอซินแสตรวจ): ≥80 ดีเยี่ยม · 65–79 ดี · 45–64 พอใช้ · <45 ระวัง
+ * ตั้งแต่ 15 ธ.ค. 2569: ใช้ "% ของวัน" สูตรใหม่ของซินแสนุ้ย (day-percent.ts) —
+ * (เดือน×ปี /540 + วัน×เดือน /530 + วันกับวัน /100) ÷ 1170 × 100 แล้วปัดเป็นจำนวนเต็ม
+ * (เดิมใช้กำลังดิถีวัน strength.ratioDay ซึ่งยังคงอยู่สำหรับสูตรคน vs วัน)
+ * เกณฑ์คำ (ร่างจากสเกลเดิม รอซินแสตรวจกับสเกลใหม่ — ปี 2570 ค่าอยู่ช่วง 32.9–76.3):
+ * ≥80 ดีเยี่ยม · 65–79 ดี · 45–64 พอใช้ · <45 ระวัง
  */
-import type { StrengthScore } from "@/lib/bazi/almanac/types";
-
 export type UniversalLabel = "ดีเยี่ยม" | "ดี" | "พอใช้" | "ระวัง";
 export type UniversalScore = { score: number; label: UniversalLabel };
 
@@ -24,8 +23,9 @@ export function universalLabel(score: number): UniversalLabel {
   return (UNIVERSAL_BANDS.find((b) => score >= b.min) ?? UNIVERSAL_BANDS[UNIVERSAL_BANDS.length - 1]).label;
 }
 
-export function dayUniversalScore(strength: Pick<StrengthScore, "ratioDay">): UniversalScore {
-  const raw = Number.isFinite(strength.ratioDay) ? strength.ratioDay : 0;
-  const score = Math.max(0, Math.min(100, Math.round(raw * 100)));
+/** pct = % ของวัน (0–100) จาก computeDayPercent */
+export function dayUniversalScore(pct: number): UniversalScore {
+  const raw = Number.isFinite(pct) ? pct : 0;
+  const score = Math.max(0, Math.min(100, Math.round(raw)));
   return { score, label: universalLabel(score) };
 }

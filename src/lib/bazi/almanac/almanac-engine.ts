@@ -30,6 +30,7 @@ import stageLegendJson from "@/lib/bazi/data/almanac/stage-legend.json";
 import jianchuLegendJson from "@/lib/bazi/data/almanac/jianchu-legend.json";
 import dayStarsJson from "@/lib/bazi/data/almanac/day-stars.json";
 import { dayUniversalScore } from "@/lib/bazi/almanac/universal-score";
+import { computeDayPercent } from "@/lib/bazi/almanac/day-percent";
 import qimen2569Json from "@/lib/bazi/data/almanac/qimen-2569.json";
 import qimenYearMonthJson from "@/lib/bazi/data/almanac/qimen-year-month-2569.json";
 import worshipDeityJson from "@/lib/bazi/data/almanac/worship-deity-60.json";
@@ -365,6 +366,16 @@ export function pillarsForDate(year: number, month: number, day: number) {
 }
 
 /**
+ * เสาปี/เดือน สำหรับ "% ของวัน" สูตรใหม่ (สูตรปฏิทินมูเมท 15 ธ.ค. 2569):
+ * วันเข้าสารท (節 / 立春) นับเป็นเดือนใหม่/ปีใหม่ "ตั้งแต่วันนั้น" → ประเมินตอนสิ้นวัน
+ * ต่างจาก pillarsForDate ที่ยึดต้นวัน (วันสารทยังเป็นเดือนเก่า) ตามปฏิทินต้นฉบับ 2569
+ */
+function percentPillarsForDate(year: number, month: number, day: number) {
+  const endOfDay = Solar.fromYmdHms(year, month, day, 23, 59, 59).getLunar().getEightChar();
+  return { monthGz: toPillar(endOfDay.getMonth()).ganzhi, yearGz: toPillar(endOfDay.getYear()).ganzhi };
+}
+
+/**
  * คะแนน D-group (O,P,Q,R) จากกฎทางการ — ใช้กับเดือน autumn ที่ ปฏิทิน2569 ไม่มีค่าสกัด
  * O=長生(ก้านวัน@กิ่งวัน), P=黃道(กิ่งเดือน→กิ่งวัน), Q=黃道(กิ่งปี→กิ่งวัน), R=建除(กิ่งเดือน→กิ่งวัน)
  * (O มี ±5 ปรับมือของซินแสซึ่งไม่อยู่ในไฟล์ → P/Q/R เป๊ะ, O ใช้ stage legend)
@@ -582,13 +593,17 @@ export function buildAlmanacDay(
       monthBranch: monthPillar.branch,
       yearBranch: yearPillar.branch,
     }),
+    dayPercent: (() => {
+      const pp = percentPillarsForDate(year, month, day);
+      return computeDayPercent(pp.yearGz, pp.monthGz, dayPillar.ganzhi);
+    })(),
     universal: { score: 0, label: "ระวัง" },
   };
 
   // แก้รายวันแบบ generic: patch ทับ "ฟิลด์ใดก็ได้" ของวันนั้น (officer/deities/colors/…)
   const patch = overrides?.dayPatches?.[dateStr];
   if (patch) Object.assign(day_, patch);
-  day_.universal = dayUniversalScore(day_.strength); // หลัง patch — ถ้าแก้ strength รายวัน คะแนนสากลตามด้วย
+  day_.universal = dayUniversalScore(day_.dayPercent.pct); // หลัง patch — ถ้าแก้ dayPercent รายวัน คะแนนสากลตามด้วย
   return day_;
 }
 

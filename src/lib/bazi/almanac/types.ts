@@ -244,7 +244,9 @@ export type AlmanacDay = {
   /** หมายเหตุที่ผู้ใช้แก้รายวัน (override) — null ถ้าไม่มี */
   note: string | null;
   strength: StrengthScore;
-  /** คะแนนสากล (คุณภาพวัน ไม่ขึ้นกับดวงใคร) = กำลังดิถีวัน — universal-score.ts */
+  /** % ของวัน + % 12 ยาม สูตรใหม่ (เดือน×ปี + วัน×เดือน + วันกับวัน)/1170 — day-percent.ts */
+  dayPercent: import("@/lib/bazi/almanac/day-percent").DayPercent;
+  /** คะแนนสากล (คุณภาพวัน ไม่ขึ้นกับดวงใคร) = % ของวันสูตรใหม่ ปัดเป็นจำนวนเต็ม — universal-score.ts */
   universal: { score: number; label: "ดีเยี่ยม" | "ดี" | "พอใช้" | "ระวัง" };
 };
 

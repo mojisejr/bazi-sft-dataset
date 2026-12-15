@@ -6,9 +6,9 @@ import { dayUniversalScore, universalLabel } from "@/lib/bazi/almanac/universal-
 // Kittipon 2026-10-20: วง "สากล" (คุณภาพวัน) คู่กับ % เฉพาะบุคคล — ใช้กำลังดิถีวันของปฏิทินต้นฉบับ
 describe("universal day score", () => {
   test("ratioDay → 0-100 ตัดที่ 100 (帝旺 110)", () => {
-    expect(dayUniversalScore({ ratioDay: 0.9 }).score).toBe(90);
-    expect(dayUniversalScore({ ratioDay: 1.08 }).score).toBe(100);
-    expect(dayUniversalScore({ ratioDay: Number.NaN }).score).toBe(0);
+    expect(dayUniversalScore(56.8).score).toBe(57);
+    expect(dayUniversalScore(108).score).toBe(100);
+    expect(dayUniversalScore(Number.NaN).score).toBe(0);
   });
 
   test("เกณฑ์คำ", () => {
@@ -24,7 +24,7 @@ describe("universal day score", () => {
     const m = buildAlmanacMonth(2569, 10);
     expect(m.days.length).toBeGreaterThan(27);
     for (const d of m.days) {
-      expect(d.universal.score).toBe(Math.min(100, Math.round(d.strength.ratioDay * 100)));
+      expect(d.universal.score).toBe(Math.round(d.dayPercent.pct));
       expect(d.universal.score).toBeGreaterThanOrEqual(0);
       expect(d.universal.score).toBeLessThanOrEqual(100);
     }
