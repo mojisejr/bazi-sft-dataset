@@ -21,6 +21,7 @@ import {
   previousRange,
   queryChatTotals,
   queryConsenters,
+  queryExportQuestions,
   queryQuestionCount,
   queryQuestions,
   queryQuestionTopics,
@@ -29,6 +30,7 @@ import {
   queryTopics,
   shapeQuestionCard,
   shapeTopicCard,
+  type ExportSqlRow,
   type QuestionCard,
   type QuestionFilter,
   type TopicCard,
@@ -169,6 +171,22 @@ export const loadChat = (range: BdashRange, filter: QuestionFilter, opts?: Omit<
     },
     { ...opts, key: JSON.stringify(filter) },
   );
+
+/** แถวสำหรับไฟล์ดาวน์โหลดคำถาม (slice 5) — กันแบบเดียวกับหน้า (อ่านอย่างเดียว, statement timeout, เพดานเวลา) แต่ไม่เก็บ cache:
+ *  ไฟล์ใหญ่กว่าหน้ามาก และคนกดดาวน์โหลดต้องการข้อมูลล่าสุด */
+export async function loadChatExport(range: BdashRange, filter: QuestionFilter, opts: { run?: Runner } = {}): Promise<ExportSqlRow[]> {
+  try {
+    return await withBudget(
+      (opts.run ?? dbRunner())("chat", range, async (q) => {
+        const subjects = consentSubjects(await queryConsenters(q("consenters")));
+        return subjects.length ? queryExportQuestions(q("questions_export"), subjects, range.from, range.to, filter) : [];
+      }),
+      PAGE_BUDGET_MS,
+    );
+  } catch (e) {
+    throw isTimeout(e) || e instanceof RangeTooHeavyError ? new RangeTooHeavyError("bdash range too heavy") : e;
+  }
+}
 
 export const loadStay = (range: BdashRange, opts?: Parameters<typeof cached>[3]) =>
   cached<StayData>("stay", range, async (q) => ({ cohorts: shapeCohorts(await queryCohorts(q("cohorts"), range.to), range.to) }), opts);

@@ -239,6 +239,11 @@ b .bd-sub { display: inline; }
   border: 1px solid var(--bd-line); background: var(--bd-canvas); color: var(--bd-ink); }
 .bd-filter button { min-height: 44px; font: inherit; font-weight: 600; padding: 9px 20px; border: 0; border-radius: 12px; background: var(--bd-teal); color: #FFFFFF; cursor: pointer; }
 .bd-filter .bd-go { align-self: center; padding: 10px 0; }
+/* ดาวน์โหลดคำถาม (slice 5): ปุ่มหน้าตาเดียวกับปุ่ม "กรอง" + คำอธิบายไฟล์ */
+.bd-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.bd-dl a { display: inline-flex; align-items: center; min-height: 44px; padding: 9px 20px; border-radius: 12px; background: var(--bd-teal); color: #FFFFFF;
+  font-weight: 600; text-decoration: none; white-space: nowrap; }
+.bd-dl .bd-sub { flex: 1 1 16rem; min-width: 0; }
 .bd-qs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .bd-qs li { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: var(--bd-canvas); }
 .bd-qs p { margin: 0; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

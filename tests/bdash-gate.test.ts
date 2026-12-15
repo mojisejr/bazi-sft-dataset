@@ -85,6 +85,20 @@ describe("bdash door (src/proxy.ts)", () => {
     expect((await proxy(req("/bdash", { cookie: backstageCookie }))).status).toBe(401);
   });
 
+  it("keeps the question download behind the same door (slice 5)", async () => {
+    const path = "/bdash/chat/export?range=30";
+    expect(bdashAllows("/bdash/chat/export")).toBe(true);
+    // a click from the page without the cookie gets the login form; a script gets a bare 401
+    expect((await proxy(req(path))).status).toBe(401);
+    const api = await proxy(req(path, { accept: "text/csv" }));
+    expect(api.status).toBe(401);
+    expect(await api.text()).not.toContain("วันเวลา");
+    const backstageCookie = `${BACKSTAGE_COOKIE}=${await cookieValueFor(BACKSTAGE)}`;
+    expect((await proxy(req(path, { cookie: backstageCookie }))).status).toBe(401);
+    const cookie = `${BDASH_COOKIE}=${await cookieValueFor(BDASH, "bdash")}`;
+    expect(passes(await proxy(req(path, { cookie })))).toBe(true);
+  });
+
   it("lets /bdash through with its cookie", async () => {
     const cookie = `${BDASH_COOKIE}=${await cookieValueFor(BDASH, "bdash")}`;
     expect(passes(await proxy(req("/bdash", { cookie })))).toBe(true);

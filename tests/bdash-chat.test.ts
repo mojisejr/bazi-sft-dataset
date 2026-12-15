@@ -1,11 +1,21 @@
-// bdash แชตถามอะไร (mumate-bdash-v2-001 slice 4) — the parts that need no database: topic card shape, previous range,
-// question filter. The SQL itself runs against Postgres in tests/bdash-chat-pg.test.ts.
+// bdash แชตถามอะไร (mumate-bdash-v2-001 slices 4 and 5) — the parts that need no database: topic card shape, previous
+// range, question filter, and the CSV of the question download. The SQL itself runs against Postgres in
+// tests/bdash-chat-pg.test.ts.
 import { describe, expect, it } from "vitest";
 
 import {
   CHAT_FROM,
   consentSubjects,
+  csvCell,
+  EXPORT_FROM,
+  EXPORT_FROM_DAY,
+  EXPORT_HEADER,
+  EXPORT_MAX,
+  exportCutNote,
+  exportHref,
   parseQuestionFilter,
+  personaTh,
+  questionsCsv,
   previousRange,
   SEARCH_MAX,
   shapeQuestionCard,
@@ -121,5 +131,64 @@ describe("question card", () => {
     expect(card.rows[0]).toEqual({ question: "ปีหน้างานจะดีไหม", topic: "career_potential", label: "งาน/อาชีพ", at: "2026-10-23 09:15" });
     expect(topicTh(null)).toBe("ไม่ระบุ");
     expect(topicTh("new_topic")).toBe("new_topic");
+  });
+});
+
+describe("question download (slice 5)", () => {
+  const row = (question: string, at = "2026-10-26 08:00", topic_id: string | null = "health", persona: string | null = "mu") => ({ question, topic_id, persona, at });
+
+  it("starts after the model rewrite reached production, on the same Bangkok day the card names", () => {
+    expect(Date.parse(EXPORT_FROM)).toBeGreaterThan(Date.parse("2026-10-24T02:14:38Z"));
+    expect(new Date(Date.parse(EXPORT_FROM) + 7 * 3600_000).toISOString().slice(0, 10)).toBe(EXPORT_FROM_DAY);
+  });
+
+  it("writes one row per question with date, topic, assistant and question, and nothing else", () => {
+    const csv = questionsCsv([row("สุขภาพแม่"), row("งานปีหน้าจะดีไหม", "2026-10-24 12:30", "career_potential", "mi"), row("ถามเล่น", "2026-10-24 12:00", null, null)]);
+    expect(csv).toMatchObject({ rows: 3, cut: false });
+    expect(csv.body.charCodeAt(0)).toBe(0xfeff); // Excel reads Thai only with the mark
+    const lines = csv.body.slice(1).split("\r\n");
+    expect(lines).toEqual([
+      EXPORT_HEADER.join(","),
+      "2026-10-26 08:00,สุขภาพ,เสี่ยวมู่,สุขภาพแม่",
+      "2026-10-24 12:30,งาน/อาชีพ,เสี่ยวมี่,งานปีหน้าจะดีไหม",
+      "2026-10-24 12:00,ไม่ระบุ,ไม่ระบุ,ถามเล่น",
+      "",
+    ]);
+    expect(EXPORT_HEADER).toHaveLength(4);
+    expect(personaTh("other")).toBe("ไม่ระบุ");
+  });
+
+  it("keeps commas, quotes and line breaks inside one cell", () => {
+    expect(csvCell('งาน, เงิน "ปีหน้า"')).toBe('"งาน, เงิน ""ปีหน้า"""');
+    expect(csvCell("บรรทัดแรก\nบรรทัดสอง")).toBe('"บรรทัดแรก\nบรรทัดสอง"');
+    expect(csvCell("ธรรมดา")).toBe("ธรรมดา");
+  });
+
+  it("writes a cell a spreadsheet would run as a formula as text", () => {
+    for (const bad of ['=HYPERLINK("http://x","กด")', "+66812345678", "-1+1", "@SUM(A1)", "\t=1"]) {
+      const cell = csvCell(bad);
+      expect(cell.replace(/^"/, "").startsWith("'")).toBe(true);
+    }
+    expect(questionsCsv([row("=1+1")]).body).toContain(",'=1+1\r\n");
+  });
+
+  it("cuts at the cap, keeps the newest, and says so on the last line", () => {
+    const many = Array.from({ length: EXPORT_MAX + 1 }, (_, i) => row(`q${i}`));
+    const csv = questionsCsv(many);
+    expect(csv).toMatchObject({ rows: EXPORT_MAX, cut: true });
+    const lines = csv.body.trimEnd().split("\r\n");
+    expect(lines).toHaveLength(EXPORT_MAX + 2);
+    expect(lines[1]).toContain(",q0");
+    expect(lines.at(-1)).toBe(exportCutNote);
+    expect(csv.body).not.toContain(`,q${EXPORT_MAX}\r\n`);
+  });
+
+  it("links to the download with the page's range and filter", () => {
+    const d30 = parseRange({ range: "30" }, "2026-11-30");
+    expect(exportHref(d30, { topic: null, q: null })).toBe("/bdash/chat/export?range=30");
+    const custom = parseRange({ from: "2026-11-01", to: "2026-11-07" }, "2026-11-30");
+    expect(exportHref(custom, { topic: "health", q: "แม่ & พ่อ" })).toBe(
+      `/bdash/chat/export?from=2026-11-01&to=2026-11-07&topic=health&q=${encodeURIComponent("แม่ & พ่อ").replace(/%20/g, "+")}`,
+    );
   });
 });

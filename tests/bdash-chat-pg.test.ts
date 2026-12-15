@@ -3,12 +3,16 @@
  * disposable database: this file creates and fills its own tables there. APP_DATABASE_URL is never used.
  * Proves: topic counts equal a direct count; the question card shows only questions asked after the member accepted
  * the current ai_training version; filters work; no member id or subject reaches the page data.
+ * Slice 5: the question download holds the same consented questions from the rewrite release on, equals a direct
+ * count, and carries no member id or subject.
  */
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { AI_TRAINING_VERSION, subjectFor } from "@/lib/bazi/ai-question-log";
-import { clearBdashCache, dbRunner, loadChat } from "@/lib/bdash/live";
+import { EXPORT_FROM, questionsCsv } from "@/lib/bdash/chat";
+import { clearBdashCache, dbRunner, loadChat, loadChatExport } from "@/lib/bdash/live";
 import { parseRange } from "@/lib/bdash/range";
 
 const url = process.env.BDASH_TEST_DATABASE_URL;
@@ -117,5 +121,53 @@ describe.skipIf(!url)("bdash chat reads on Postgres", () => {
     expect(pct.value.questions.rows.map((r) => r.question)).toEqual(["แฟนจะกลับมาไหม 100%"]);
     const none = await loadChat(range, { topic: "unknown", q: null }, { run: run() });
     expect(none.value.questions.rows.map((r) => r.question)).toEqual(["สุขภาพแม่"]);
+  });
+
+  // Last in the file: it adds a row the tests above must not see.
+  test("the download holds the consented questions from the rewrite release on, and equals a direct count", async () => {
+    // NEW-D had accepted by then, so the card shows this one; the file must not: it predates the model rewrite.
+    await db`INSERT INTO ai_question_log (subject, question, persona, topic_id, created_at)
+             VALUES (${subjectFor("NEW-D")}, 'before the rewrite', 'mu', 'health', ${at("2026-10-24 09:14")})`;
+    await db`UPDATE ai_question_log SET persona = 'mu' WHERE question = 'สุขภาพแม่'`;
+    await db`UPDATE ai_question_log SET persona = 'mi' WHERE question = 'งานปีหน้าจะดีไหม'`;
+
+    const rows = await loadChatExport(range, { topic: null, q: null }, { run: run() });
+    expect(rows.map((r) => r.question)).toEqual(["สุขภาพแม่", "แฟนจะกลับมาไหม 100%", "งานปีหน้าจะดีไหม"]);
+    const [direct] = await db`
+      SELECT count(*)::int AS n FROM ai_question_log
+       WHERE created_at >= ${EXPORT_FROM}::timestamptz AND created_at < '2026-10-30 00:00+07'
+         AND ((subject = ${subjectFor("RE-B")} AND created_at >= '2026-10-24 12:00+07')
+           OR (subject = ${subjectFor("NEW-D")} AND created_at >= '2026-10-23 08:00+07'))`;
+    expect(rows).toHaveLength(direct.n);
+
+    const csv = questionsCsv(rows);
+    expect(csv).toMatchObject({ rows: 3, cut: false });
+    expect(csv.body).toContain("2026-10-26 08:00,ไม่ระบุ,เสี่ยวมู่,สุขภาพแม่\r\n");
+    expect(csv.body).toContain("2026-10-24 12:30,งาน/อาชีพ,เสี่ยวมี่,งานปีหน้าจะดีไหม\r\n");
+    for (const kept of ["before the rewrite", "old wording question", "asked before re-consent", "withdrawn member question", "outside the range"]) {
+      expect(csv.body).not.toContain(kept);
+    }
+    for (const id of ["OLD-A", "RE-B", "GONE-C", "NEW-D"]) {
+      expect(csv.body).not.toContain(id);
+      expect(csv.body).not.toContain(subjectFor(id));
+    }
+
+    // the card still shows the earlier row; only the file starts later
+    clearBdashCache();
+    const card = await loadChat(range, { topic: null, q: null }, { run: run() });
+    expect(card.value.questions.rows.map((r) => r.question)).toContain("before the rewrite");
+
+    const love = await loadChatExport(range, { topic: "love_partner", q: null }, { run: run() });
+    expect(love.map((r) => r.question)).toEqual(["แฟนจะกลับมาไหม 100%"]);
+    const word = await loadChatExport(range, { topic: null, q: "ปีหน้า" }, { run: run() });
+    expect(word.map((r) => r.question)).toEqual(["งานปีหน้าจะดีไหม"]);
+  });
+
+  test("the download reads inside a read-only transaction", async () => {
+    await expect(
+      dbRunner({ url, log: quiet })("chat", range, async (q) => q("write").execute(sql`DELETE FROM ai_question_log`)),
+    ).rejects.toThrow();
+    const [left] = await db`SELECT count(*)::int AS n FROM ai_question_log`;
+    expect(left.n).toBeGreaterThan(0);
   });
 });
