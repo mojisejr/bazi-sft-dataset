@@ -208,12 +208,17 @@ export async function buildPlanner(input: PlannerInput): Promise<PlannerData> {
   const annualText = matchAnnualYears(facts, input.year)[0]?.text ?? null;
 
   const lp = buildLifePath(state, { gender: input.gender, birthYear, nowYear: input.year });
+  // อายุในเล่มนับแบบซินแส: ปีของเล่ม - ปีเกิด + 1 (ตรงกับการ์ดปีจร annual[].age) — buildLifePath นับไม่บวก 1
+  // จึงเลือกช่วงปัจจุบันเองที่นี่ ไม่งั้นคนที่อายุคร่อมรอยต่อช่วงจะเห็นหัวกราฟคนละช่วงกับการ์ดปี
+  const bookAge = input.year - birthYear + 1;
+  const inStage = (x: { ageStart?: number; ageEnd?: number }) => x.ageStart != null && x.ageEnd != null && bookAge >= x.ageStart && bookAge <= x.ageEnd;
+  const anyStage = lp.series.all.some(inStage);
   const lifePath = lp.series.all.map((x) => ({
     label: x.label,
     stage: x.stage,
     ageStart: x.ageStart,
     ageEnd: x.ageEnd,
-    current: Boolean(x.isCurrent),
+    current: anyStage ? inStage(x) : Boolean(x.isCurrent),
   }));
   const nowLp = lifePath.find((x) => x.current);
 
