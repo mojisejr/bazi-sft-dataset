@@ -1338,6 +1338,13 @@ const CAMPAIGN_PACKAGES: { code: string; label: string }[] = [
   { code: "V2_PLUS_YEARLY", label: "Mumate + · รายปี" },
   { code: "V2_PLUS_MONTHLY", label: "Mumate + · รายเดือน" },
 ];
+// โค้ดส่วนลดจำกัดแพ็กได้มากกว่าลิงก์แคมเปญ: Planner ซื้อที่ /planner ไม่ผ่านลิงก์ checkout จึงอยู่เฉพาะรายการนี้
+const DISCOUNT_PACKAGE_OPTIONS: { code: string; label: string }[] = [
+  ...CAMPAIGN_PACKAGES,
+  { code: "PLANNER_2027", label: "Planner 2027 (฿790)" },
+  { code: "PLANNER_2027_PLUS", label: "Planner 2027 + Plus รายปี (฿1,150)" },
+  { code: "PLANNER_2027_PRO", label: "Planner 2027 + Pro รายปี (฿1,750)" },
+];
 const DEFAULT_APP_HOST = "https://bazichart.mumate.co";
 const DEFAULT_LIFF_ID = "2011679472-sNcCbR2K"; // NEXT_PUBLIC_LIFF_ID (default) — เปลี่ยนได้ในฟอร์ม
 
@@ -1743,15 +1750,18 @@ function PromoShareSettings({ secret, onNote }: { secret: string; onNote: (ok: b
 
 // ราคาหลังลดแบบสด ๆ ตอนกรอกโค้ดส่วนลด (2026-11-11: PROFS97 ตั้งเป็น "ลด 97%" แทน "ขาย 97 บาท" → เหลือ ฿6
 // ต่ำกว่าขั้นต่ำ ฿20 ลูกค้าใช้ไม่ได้). สูตรเดียวกับ mootech-fe lib/discount/rules.ts (PERCENT floor, เพดาน, ขั้นต่ำ ฿20)
-const PREVIEW_PRICES: { label: string; baht: number }[] = [
-  { label: "Pro รายเดือน", baht: 199 },
-  { label: "Pro รายปี", baht: 1590 },
-  { label: "Plus รายปี", baht: 790 },
+const PREVIEW_PRICES: { code: string; label: string; baht: number }[] = [
+  { code: "V2_PRO_MONTHLY", label: "Pro รายเดือน", baht: 199 },
+  { code: "V2_PRO_YEARLY", label: "Pro รายปี", baht: 1590 },
+  { code: "V2_PLUS_YEARLY", label: "Plus รายปี", baht: 790 },
+  { code: "PLANNER_2027", label: "Planner", baht: 790 },
+  { code: "PLANNER_2027_PLUS", label: "Planner + Plus", baht: 1150 },
+  { code: "PLANNER_2027_PRO", label: "Planner + Pro", baht: 1750 },
 ];
-function DiscountPreview({ kind, amount, maxBaht }: { kind: "PERCENT" | "FIXED"; amount: string; maxBaht: string }) {
+function DiscountPreview({ kind, amount, maxBaht, applies = [] }: { kind: "PERCENT" | "FIXED"; amount: string; maxBaht: string; applies?: string[] }) {
   const v = Number(amount);
   if (!amount || !Number.isFinite(v) || v <= 0) return null;
-  const rows = PREVIEW_PRICES.map((p) => {
+  const rows = PREVIEW_PRICES.filter((p) => applies.length === 0 || applies.includes(p.code)).map((p) => {
     const list = p.baht * 100;
     let d = kind === "PERCENT" ? Math.floor((list * v) / 100) : Math.round(v * 100);
     if (kind === "PERCENT" && maxBaht && Number(maxBaht) > 0) d = Math.min(d, Number(maxBaht) * 100);
@@ -1982,12 +1992,12 @@ function CouponManager({ secret, onNote }: { secret: string; onNote: (ok: boolea
             </div>
             {rewardKind === "tier" && <div><span style={label}>Tier</span><select style={input} value={tierSku} onChange={(e) => setTierSku(e.target.value as "plus" | "pro")}><option value="plus">PLUS</option><option value="pro">PRO</option></select></div>}
             {isDiscount && dkind === "PERCENT" && <div><span style={label}>เพดานลด (บาท)</span><input style={input} type="number" value={dMaxBaht} onChange={(e) => setDMaxBaht(e.target.value)} placeholder="เว้น=ไม่จำกัด" /></div>}
-            {isDiscount && <DiscountPreview kind={dkind} amount={amount} maxBaht={dMaxBaht} />}
+            {isDiscount && <DiscountPreview kind={dkind} amount={amount} maxBaht={dMaxBaht} applies={dApplies} />}
             {isDiscount && (
               <div style={{ gridColumn: "1 / -1" }}>
                 <span style={label}>ใช้กับแพ็กเกจ (ไม่เลือก = ทุกแพ็กเกจ)</span>
                 <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 13 }}>
-                  {CAMPAIGN_PACKAGES.map((p) => (
+                  {DISCOUNT_PACKAGE_OPTIONS.map((p) => (
                     <label key={p.code} style={{ display: "flex", alignItems: "center", gap: 4 }}>
                       <input type="checkbox" checked={dApplies.includes(p.code)} onChange={(e) => setDApplies((cur) => (e.target.checked ? [...cur, p.code] : cur.filter((x) => x !== p.code)))} />
                       {p.label}

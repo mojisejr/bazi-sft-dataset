@@ -114,7 +114,7 @@ export type ValidatedDiscount = {
   appliesTo: string[];
 };
 
-export const DISCOUNT_PACKAGES = ["V2_PRO_MONTHLY", "V2_PRO_YEARLY", "V2_PLUS_MONTHLY", "V2_PLUS_YEARLY"] as const;
+export const DISCOUNT_PACKAGES = ["V2_PRO_MONTHLY", "V2_PRO_YEARLY", "V2_PLUS_MONTHLY", "V2_PLUS_YEARLY", "PLANNER_2027", "PLANNER_2027_PLUS", "PLANNER_2027_PRO"] as const;
 
 function parseDate(v: unknown): Date | null | "invalid" {
   if (v == null || v === "") return null;
