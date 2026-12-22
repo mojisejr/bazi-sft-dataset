@@ -8,6 +8,8 @@
  */
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
+import { BookForm } from "./BookForm";
+
 import type { PlannerData, PlannerDay, PlannerMonth } from "@/lib/planner/build-planner";
 
 const MONTH_EN = ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
@@ -674,21 +676,6 @@ function Book({ d }: { d: PlannerData }) {
 
 // ───────────────────────── admin shell ─────────────────────────
 
-/** สถานะงานสร้างเล่มแบบ Canva (status.json ของ planner-canva/book.js) */
-type BookJob = {
-  id: string;
-  state: "running" | "done" | "failed";
-  stage: string;
-  done: number;
-  total: number;
-  name?: string;
-  pdf?: string | null;
-  error?: string | null;
-  warnings?: string[];
-  verify?: { pages: number; over: number; list: string[] } | null;
-};
-const BOOK_STAGE: Record<string, string> = { start: "กำลังเริ่ม", data: "1/4 คำนวณดวงและเขียนคำแนะนำ (1–2 นาที)", remark: "2/4 ใส่เครื่องหมายวัน", pdf: "3/4 พิมพ์ PDF", verify: "4/4 ตรวจทุกหน้า" };
-
 export default function PlannerAdminPage() {
   const [secret, setSecret] = useState<string | null>(null);
   const [login, setLogin] = useState({ username: "", password: "" });
@@ -696,74 +683,23 @@ export default function PlannerAdminPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [data, setData] = useState<PlannerData | null>(null);
+  // แบบเก่า (พิมพ์จากเบราว์เซอร์ ก่อนมีแบบของ gafiw) ไม่ใช่เล่มที่ขาย — เปิดดูได้ที่ ?old=1 เท่านั้น
+  const [old, setOld] = useState(false);
 
   useEffect(() => {
     // dev only: /ops/planner?sample=1 โหลดเล่มตัวอย่างจาก public/planner/sample.json (ไม่ต้องล็อกอิน) ไว้ตรวจหน้าตา
     if (process.env.NODE_ENV !== "production" && new URLSearchParams(window.location.search).has("sample")) {
       void fetch("/planner/sample.json").then((r) => r.json()).then((j: PlannerData) => setData(j)).catch(() => undefined);
     }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setOld(new URLSearchParams(window.location.search).has("old"));
     try {
       // อ่าน localStorage ได้หลัง mount เท่านั้น (SSR ไม่มี) — set ครั้งเดียว
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSecret(localStorage.getItem("ops_secret") ?? (process.env.NODE_ENV !== "production" ? "local" : null)); // บนเครื่องตัวเองไม่ต้องล็อกอิน (API ยอมรับ localhost ตอน dev)
     } catch {
       setSecret(null);
     }
   }, []);
-
-  // เล่มแบบ Canva (448 หน้า): สร้างเป็นงานเบื้องหลังบนเครื่องนี้ผ่าน /api/ops/planner/book — ปุ่มแสดงเฉพาะเมื่อเครื่องนี้สร้างได้
-  const [canvaOk, setCanvaOk] = useState(false);
-  const [job, setJob] = useState<BookJob | null>(null);
-  const jobRunning = job?.state === "running";
-  const jobId = job?.id;
-
-  useEffect(() => {
-    if (!secret) return;
-    void fetch("/api/ops/planner/book", { headers: { "x-ops-secret": secret } })
-      .then((r) => r.json())
-      .then((j: { available?: boolean }) => setCanvaOk(Boolean(j.available)))
-      .catch(() => undefined);
-    // กลับมาดูงานที่ค้างอยู่ได้หลังรีเฟรชหน้า
-    const last = localStorage.getItem("planner_book_job");
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (last) setJob({ id: last, state: "running", stage: "start", done: 0, total: 0 });
-  }, [secret]);
-
-  useEffect(() => {
-    if (!secret || !jobId || !jobRunning) return;
-    const t = setInterval(() => {
-      void fetch(`/api/ops/planner/book?id=${jobId}`, { headers: { "x-ops-secret": secret } })
-        .then((r) => r.json())
-        .then((j: BookJob) => (j.state ? setJob(j) : undefined))
-        .catch(() => undefined);
-    }, 4000);
-    return () => clearInterval(t);
-  }, [secret, jobId, jobRunning]);
-
-  async function startBook() {
-    if (!secret) return;
-    setErr(null);
-    try {
-      const r = await fetch("/api/ops/planner/book", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-ops-secret": secret },
-        body: JSON.stringify({ name: form.name, birthDate: form.birthDate, birthTime: form.birthTime, gender: form.gender, year: Number(form.year) }),
-      });
-      const j = (await r.json()) as { id?: string; error?: string };
-      if (!r.ok || !j.id) throw new Error(j.error ?? `HTTP ${r.status}`);
-      localStorage.setItem("planner_book_job", j.id);
-      setJob({ id: j.id, state: "running", stage: "start", done: 0, total: 0, name: form.name });
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "เริ่มสร้างเล่มไม่สำเร็จ");
-    }
-  }
-
-  async function openBookPdf() {
-    if (!secret || !job) return;
-    const r = await fetch(`/api/ops/planner/book?id=${job.id}&pdf=1`, { headers: { "x-ops-secret": secret } });
-    if (!r.ok) return setErr("เปิด PDF ไม่สำเร็จ");
-    window.open(URL.createObjectURL(await r.blob()), "_blank");
-  }
 
   const pages = useMemo(() => (data ? 8 + data.months.length * 7 + 1 : 0), [data]);
 
@@ -814,6 +750,8 @@ export default function PlannerAdminPage() {
             <input style={input} type="password" placeholder="password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} />
             <button onClick={doLogin}>เข้าสู่ระบบ</button>
           </div>
+        ) : !old ? (
+          <BookForm secret={secret} />
         ) : (
           <div className="pl-form">
             <label>
@@ -846,11 +784,6 @@ export default function PlannerAdminPage() {
             <button disabled={busy || !form.name || !form.birthDate} onClick={generate}>
               {busy ? "กำลังคำนวณทั้งปี…" : "สร้างเล่ม"}
             </button>
-            {canvaOk ? (
-              <button className="pl-canva" disabled={jobRunning || !form.name || !form.birthDate} onClick={startBook}>
-                {jobRunning ? "กำลังสร้างเล่ม Canva…" : "สร้างเล่มแบบ Canva (448 หน้า ~8 นาที)"}
-              </button>
-            ) : null}
             {data ? (
               <button className="pl-print" onClick={() => window.print()}>
                 🖨 พิมพ์ / บันทึก PDF ({pages} หน้า)
@@ -859,37 +792,6 @@ export default function PlannerAdminPage() {
           </div>
         )}
         {err ? <p className="pl-err">{err}</p> : null}
-        {job ? (
-          <div className="pl-job">
-            <b>
-              เล่มแบบ Canva{job.name ? ` · คุณ${job.name}` : ""} · งาน {job.id}
-            </b>
-            {job.state === "running" ? (
-              <>
-                <span>{BOOK_STAGE[job.stage] ?? job.stage}{job.stage === "pdf" && job.total ? ` ${job.done}/${job.total} หน้า` : ""} — ปิดหน้านี้ได้ งานยังทำต่อ</span>
-                <progress max={job.total || 1} value={job.stage === "verify" ? job.total : job.done} />
-              </>
-            ) : job.state === "done" ? (
-              <>
-                <span>
-                  เสร็จแล้ว · ตรวจ {job.verify?.pages} หน้า ผ่านทั้งหมด · ไฟล์อยู่ที่ {job.pdf}
-                </span>
-                <button onClick={openBookPdf}>เปิด PDF</button>
-              </>
-            ) : (
-              <>
-                <span className="pl-err">ไม่สำเร็จ: {job.error}</span>
-                {job.verify?.list?.length ? <pre>{job.verify.list.join("\n")}</pre> : null}
-                {job.pdf ? <button onClick={openBookPdf}>เปิด PDF ที่ได้ (ยังไม่ผ่านการตรวจ)</button> : null}
-              </>
-            )}
-            {job.warnings?.map((w) => (
-              <span key={w} className="pl-err">
-                ⚠ {w}
-              </span>
-            ))}
-          </div>
-        ) : null}
         {data ? (
           <p className="pl-hint">
             ตอนบันทึก PDF: เลือก <b>Save as PDF</b> · ขนาดกระดาษ <b>A4 แนวนอน</b> · ระยะขอบ <b>ไม่มี (None)</b> · ติ๊ก <b>Background graphics</b> ·{" "}
@@ -915,10 +817,6 @@ body { margin: 0; background: #e5e7eb; }
 .pl-form button { padding: 10px 14px; border: 0; border-radius: 10px; background: #2c4fa1; color: #fff; font-size: 14px; cursor: pointer; }
 .pl-form button:disabled { opacity: .5; cursor: default; }
 .pl-form .pl-print { background: #0f9d58; }
-.pl-form .pl-canva { background: #7c3aed; }
-.pl-job { display: grid; gap: 6px; background: #fff; padding: 12px 14px; border-radius: 12px; margin-top: 10px; font-size: 14px; }
-.pl-job progress { width: 100%; } .pl-job pre { margin: 0; font-size: 12px; max-height: 160px; overflow: auto; }
-.pl-job button { justify-self: start; padding: 8px 14px; border: 0; border-radius: 10px; background: #0f9d58; color: #fff; cursor: pointer; }
 .pl-checkbox { grid-column: 1 / -1; display: flex !important; gap: 8px; align-items: center; }
 .pl-err { color: #b91c1c; } .pl-hint { font-size: 13px; color: #475569; }
 .pl-root { display: flex; flex-direction: column; align-items: center; gap: 8mm; padding: 8mm 0; }
