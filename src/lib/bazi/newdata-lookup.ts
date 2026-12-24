@@ -12,9 +12,8 @@ import type { CalculatedStateValue } from "@/lib/bazi/schema-types";
 import type { ElementNisai } from "@/lib/bazi/nisai-by-element";
 import type { NewdataMap } from "@/lib/bazi/newdata-repository";
 import {
-  avoidElementsTh,
   careerBandFromId,
-  doElementsTh,
+  careerElementsTh,
   elementThOfStem,
   type CareerBand,
   type ElementTh,
@@ -232,41 +231,14 @@ function pillarLabel(facts: ChartFacts, position: PillarPosition, qi?: string | 
   return qi ? `${head} (${qi})` : head;
 }
 
-// ── 得令 (เกิดถูกฤดู) — ปรับ band เฉพาะชั้น newdata/career ────────────────────
-// engine คะแนนหลัก "ไม่นับ 得令/通根" (ดู operator-strength.ts) แต่ ground-truth ซินแส
-// ใช้ 得令 ชัดเจน: ดิถีได้แรงหนุนจากฤดูเมื่อ "กิ่งเดือน = ธาตุเดียวกับดิถี" เท่านั้น
-// (ธาตุที่แค่ส่งเสริม/相 ไม่นับ — ซินแสยืนยัน 庚 ใน 戌 ดิน = "เกิดไม่ถูกฤดู")
-// เมื่อ 得令 → ยก band ขึ้น 1 ขั้น (calibrate จากดวง 丁 ใน 午: สมดุล → แข็ง)
-// ปรับเฉพาะการอ่าน 15 บท (กล่องกำลังดิถี + บทอาชีพ) ไม่แตะ strength engine กลาง
-const STRENGTH_ID_ORDER = ["very-weak", "weak", "balanced", "strong", "very-strong"] as const;
-
-/** ดิถีเกิดถูกฤดูไหม — กิ่งเดือนเป็นธาตุเดียวกับดิถี (旺) */
-// เดือนท้ายฤดู 辰/未 = ธาตุดิน "แฝง" ธาตุของฤดูที่กำลังจบ → ดิถีธาตุนั้นเกิดถูกฤดูด้วย
-// (ซินแสนุ้ย 2026-10-06: 辰 ท้ายฤดูไม้ → ดิถีไม้ถูกฤดู · 未 ท้ายฤดูไฟ → ดิถีไฟถูกฤดู)
-// 戌/丑 ไม่เพิ่ม: 戌 ท้ายฤดูทอง แต่ 庚 ใน 戌 ผั่ว+ซวย "แข็งไม่จริง" (ground-truth เดิม) · 丑 ท้ายฤดูน้ำ ซินแสไม่นับดิถีน้ำ
-const SEASON_END_HIDDEN: Record<string, string> = { 辰: "wood", 未: "fire" };
-
-export function isInSeason(facts: ChartFacts): boolean {
-  const month = facts.pillars.find((p) => p.position === "month");
-  if (!month) return false;
-  const dayEl = STEM_TO_ELEMENT[facts.dayMaster as keyof typeof STEM_TO_ELEMENT];
-  const monthEl = BRANCH_TO_ELEMENT[month.branch as keyof typeof BRANCH_TO_ELEMENT];
-  if (dayEl && SEASON_END_HIDDEN[month.branch] === dayEl) return true;
-  return Boolean(dayEl && monthEl && dayEl === monthEl);
+/** id band 5 ชั้น — ใช้คะแนนกำลังดิถีตรง ๆ (แรงฤดูอยู่ในคะแนนราศีล่างหลักเดือน 1.75 แล้ว) */
+export function chartStrengthId(facts: ChartFacts): string {
+  return classifyOperatorStrengthScore(facts.strengthScore).id;
 }
 
-/** id band 5 ชั้น หลังปรับ 得令 (+1 ขั้นถ้าเกิดถูกฤดู) — base = classify จากคะแนน engine */
-export function seasonalStrengthId(facts: ChartFacts): string {
-  const base = classifyOperatorStrengthScore(facts.strengthScore).id;
-  if (!isInSeason(facts)) return base;
-  const i = STRENGTH_ID_ORDER.indexOf(base as (typeof STRENGTH_ID_ORDER)[number]);
-  if (i < 0) return base;
-  return STRENGTH_ID_ORDER[Math.min(i + 1, STRENGTH_ID_ORDER.length - 1)];
-}
-
-/** band อาชีพ 3 ระดับ หลังปรับ 得令 */
-export function seasonalCareerBand(facts: ChartFacts): CareerBand {
-  return careerBandFromId(seasonalStrengthId(facts));
+/** band อาชีพ 3 ระดับ */
+export function chartCareerBand(facts: ChartFacts): CareerBand {
+  return careerBandFromId(chartStrengthId(facts));
 }
 
 /** กลุ่มคู่ราศีล่าง (clash/harm_hai/harm_heng/combine_branch/trinity_half) — active เมื่อราศีทั้งคู่อยู่ในดวง */
@@ -338,8 +310,7 @@ export function matchPhua(map: NewdataMap, facts: ChartFacts): NewdataBlock[] {
 
 /**
  * บทอาชีพ/ธุรกิจ (career_potential) — ธาตุดิถี × กำลัง × ธาตุราศีบนหลักเดือน
- *   role "do"    → ธาตุที่ควรทำ (เรียงลำดับจากตาราง B)
- *   role "avoid" → ธาตุที่ไม่ควรทำ (heuristic ความสัมพันธ์ธาตุ)
+ *   role "do"    → ธาตุที่ควรทำ · role "avoid" → ธาตุที่ไม่ควรทำ (กฎทั้งคู่อยู่ใน careerElementsTh)
  * order = ลำดับ 1..n ของธาตุในรายการ · คืนกล่องเดียว (รายชื่ออาชีพของธาตุนั้น) หรือ [] ถ้าไม่มี
  */
 export function matchCareer(
@@ -347,22 +318,16 @@ export function matchCareer(
   facts: ChartFacts,
   role: "do" | "avoid",
   order: number,
-  group = "career_by_element",
+  group = "ylc_career",
 ): NewdataBlock[] {
   const dayElement = elementThOfStem(facts.dayMaster);
   if (!dayElement) return [];
-  const band = seasonalCareerBand(facts); // ปรับ 得令 (เกิดถูกฤดู) ก่อนจัด band
+  const band = chartCareerBand(facts);
   const monthPillar = facts.pillars.find((p) => p.position === "month");
   const monthElement = monthPillar ? elementThOfStem(monthPillar.stem) : null;
 
-  let elements: ElementTh[];
-  if (role === "do") {
-    if (!monthElement) return [];
-    elements = doElementsTh(dayElement, band, monthElement);
-  } else {
-    elements = avoidElementsTh(dayElement, band);
-  }
-
+  const career = careerElementsTh(facts.pillars, chartStrengthId(facts));
+  const elements = career?.[role] ?? [];
   const element = elements[order - 1];
   if (!element) return [];
 
@@ -374,7 +339,11 @@ export function matchCareer(
     role === "do"
       ? `ดิถีธาตุ${dayElement} (${bandTh}) · เดือนธาตุ${monthElement} → ธาตุ${element}`
       : `ดิถีธาตุ${dayElement} (${bandTh}) → เลี่ยงธาตุ${element}`;
-  return [toBlock(group, element, value, context)];
+  const label =
+    role === "do" && element === career?.side
+      ? `${value.label ?? `ธาตุ${element}`} · อาชีพเสริม ช่วยลดธาตุพิฆาตดิถีในดวง`
+      : undefined;
+  return [toBlock(group, element, value, context, label)];
 }
 
 /** engine 5 band id → คีย์/ป้าย band ของตารางดิถี/กำลัง (50 ช่อง) */
@@ -392,7 +361,7 @@ export function matchDayMasterStrength(
   group: string,
   facts: ChartFacts,
 ): NewdataBlock[] {
-  const band = STRENGTH_BAND_KEY[seasonalStrengthId(facts)]; // ปรับ 得令 (เกิดถูกฤดู)
+  const band = STRENGTH_BAND_KEY[chartStrengthId(facts)];
   if (!band) return [];
   const key = `${facts.dayMaster}|${band.key}`;
   const value = map[group]?.[key];
@@ -1170,7 +1139,7 @@ const EN_TO_TH_ELEMENT: Record<string, ElementTh> = {
  *   อ่อน/อ่อนมาก → 印(ส่งเสริม) + 比(คู่ธาตุ)            [เสริมกำลัง]
  *   แข็ง/แข็งมาก → 食傷(ถ่ายเท) + 財(ลาภ)                [ระบายกำลัง]
  *   สมดุล        → 印 + 比 + 食傷 + 財 (ทุกธาตุมิตร ยกเว้น 官杀 ที่พิฆาตดิถี)
- * NB: บท2 career ใช้ doElementsTh (ดิถี×กำลัง×ธาตุเดือน) ตรงในตัว ไม่ผ่านฟังก์ชันนี้
+ * NB: บท2 career ใช้ careerElementsTh (ดิถี×กำลัง×ธาตุเดือน) ตรงในตัว ไม่ผ่านฟังก์ชันนี้
  */
 export function favorableElements(facts: ChartFacts): ElementTh[] {
   const dayElEn = STEM_TO_ELEMENT[facts.dayMaster as keyof typeof STEM_TO_ELEMENT];
@@ -1181,7 +1150,7 @@ export function favorableElements(facts: ChartFacts): ElementTh[] {
   const output = th(GENERATES[dayElEn as keyof typeof GENERATES]); // 食傷
   const wealth = th(CONTROLS[dayElEn as keyof typeof CONTROLS]); // 財
   // 官杀 (ธาตุที่พิฆาตดิถี) = ตัดออกเสมอ
-  const id = seasonalStrengthId(facts);
+  const id = chartStrengthId(facts);
   let picked: Array<ElementTh | null>;
   if (id === "very-weak" || id === "weak") picked = [resource, self];
   else if (id === "very-strong" || id === "strong") picked = [output, wealth];
@@ -1544,7 +1513,7 @@ export function matchDayElement(
 ): NewdataBlock[] {
   // ด้านมืด: ซินแสกำหนดว่าเฉพาะดิถี "อ่อนเกินไป/แข็งเกินไป" เท่านั้นถึงมีด้านมืด
   if (opts?.onlyExtremeStrength) {
-    const id = seasonalStrengthId(facts);
+    const id = chartStrengthId(facts);
     if (id !== "very-weak" && id !== "very-strong") return [];
   }
   const el = elementThOfStem(facts.dayMaster);

@@ -157,6 +157,7 @@ export const MISC_TEMPLATE_LABELS_TH: Record<string, string> = {
   careerRoleDefault: "เหตุผลอาชีพ: ทั่วไป",
   careerDoBox: "อาชีพควรทำ (กล่อง)",
   careerAvoidBox1: "อาชีพไม่ควรทำ อันดับ 1",
+  careerAvoidOther: "อาชีพไม่ควรทำ รองลงมา (เหตุผลทั่วไป)",
   careerAvoidBox2: "อาชีพไม่ควรทำ อันดับ 2",
   // ผู้อุปถัมภ์
   benefactorHit: "ผู้อุปถัมภ์ที่ตำแหน่งเสา",

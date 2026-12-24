@@ -9,7 +9,7 @@ import { calculateBaziStateFromRawInput } from "@/features/bazi-math/bazi-engine
 import { createDbKnowledgeRepository } from "@/lib/bazi/symbolic-engine.repository";
 import { getNewdataMap } from "@/lib/bazi/newdata.server";
 import { extractChartFacts } from "@/lib/bazi/newdata-lookup";
-import { resolveChapterBoxes, resolveChapterIntro } from "@/lib/bazi/chapter-newdata-map";
+import { readerBoxes, resolveChapterBoxes } from "@/lib/bazi/chapter-newdata-map";
 import { TOPIC_PATH } from "@/lib/bazi/topic-path";
 import {
   createDbNewdataReadingRepository,
@@ -45,9 +45,7 @@ function engineBoxesFor(
   facts: ReturnType<typeof extractChartFacts>,
   map: Awaited<ReturnType<typeof getNewdataMap>>,
 ): NewdataReadingBox[] {
-  const resolved = resolveChapterBoxes(topicId, facts, map);
-  const intro = resolveChapterIntro(topicId, map);
-  return [...(intro ? [{ title: "ภาพรวม", body: intro }] : []), ...resolved.boxes];
+  return readerBoxes(topicId, resolveChapterBoxes(topicId, facts, map), map);
 }
 
 /** ดึงดวง NewData ที่เสร็จสิ้นทั้งหมดในรูป dataset (recompute + overlay edits) */

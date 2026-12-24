@@ -25,6 +25,8 @@ export type NewdataKeyKind =
   | "role" // บทบาทธาตุ "resource"/"output"/"wealth" (ประโยคนำบท4 — template มี {ดิถี}/{ธาตุ})
   | "healthZoah" // บท13 สุขภาพเจ๊าะ "{กะจื่อ}@{เสา}" / "{ดิถี}→{ปลายทาง}@{เสา}" เช่น "甲申@ปี" / "甲→申@ปี"
   | "pillar" // เสา เช่น "ปี"
+  | "stemBranch" // ราศีบนหลักวัน × ราศีล่างหลักเดือน เช่น "甲|寅" (120 คู่)
+  | "stemPattern" // ดิถี × กำลัง 5 ธาตุ เช่น "壬|SSWWS"
   | "fixed"; // เนื้อหา fix เหมือนกันทุกดวง — คีย์เดียว "ทุกคน" (บทนำ/ข้อเสนอแนะกลาง/ความรู้แชท AI)
 
 export type NewdataGroup = {
@@ -45,6 +47,147 @@ export type NewdataGroup = {
 };
 
 export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
+  // ── Your Life Code: เนื้อหาตั้งต้นมากับโค้ด (ylc/defaults.ts) แถวใน DB ชนะเสมอ
+  {
+    key: "ylc_dithi",
+    label: "บท 1 · ดิถี/กำลัง 50 แบบ",
+    description: "นิสัยตามราศีบนหลักวัน × กำลังดิถี — บท 1 ข้อแรก",
+    keyKind: "stemBand",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_zodiac",
+    label: "บท 1 · ราศีล่างหลักวัน 12 นักษัตร",
+    description: "นิสัยจากราศีล่างหลักวัน",
+    keyKind: "branch",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_jiazi",
+    label: "บท 1 · ราศีบน/ล่างหลักวัน 60 กะจื่อ",
+    description: "นิสัยจากเสาวันทั้งเสา",
+    keyKind: "ganzhi",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_month_pair",
+    label: "บท 1 · ดิถีกับเดือนเกิด 120 คู่",
+    description: "นิสัยราศีบนหลักวัน × ราศีล่างหลักเดือน · คีย์ = ราศีบน|ราศีล่าง",
+    keyKind: "stemBranch",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_element_story",
+    label: "บท 1 · ธาตุเด่น/ธาตุอ่อน 640 แบบ",
+    description: "เรื่องเล่า 5 ธาตุ รวมด้านมืด · คีย์ = ดิถี|ไม้ไฟดินทองน้ำ (S แข็งแรง W อ่อนแอ H แข็งเกินไป L อ่อนเกินไป)",
+    keyKind: "stemPattern",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_career",
+    label: "บท 2 · อาชีพ/ธุรกิจ 5 ธาตุ",
+    description: "รายชื่ออาชีพของแต่ละธาตุ — ใช้ทั้งบท 2 หน้าเว็บ และ Planner",
+    keyKind: "element",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_wealth_intro",
+    label: "บท 3 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 3",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_career_intro",
+    label: "บท 2 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 2",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_benefactor_intro",
+    label: "บท 4 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 4",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_talent_intro",
+    label: "บท 5 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 5",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_family_intro",
+    label: "บท 6 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 6",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_love_partner_intro",
+    label: "บท 7 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 7",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_friends_foes_intro",
+    label: "บท 8 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 8",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_partnership_intro",
+    label: "บท 9 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 9",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_subordinates_intro",
+    label: "บท 10 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 10",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_education_intro",
+    label: "บท 11 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 11",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_turning_points_intro",
+    label: "บท 12 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 12",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_health_intro",
+    label: "บท 13 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 13",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_colors_directions_intro",
+    label: "บท 14 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 14",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
+  {
+    key: "ylc_guardian_deities_intro",
+    label: "บท 15 · ภาพรวม (fix ทุกคน)",
+    description: "ข้อความกล่องภาพรวมของบท 15",
+    keyKind: "fixed",
+    sourceFile: "Your Life Code (ซินแสนุ้ย ธ.ค. 2026)",
+  },
   {
     key: "shengxiang",
     label: "12 เชี่ยงแซ (สภาวะวัฏจักรธาตุ)",
@@ -145,35 +288,35 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "career_by_element",
-    label: "อาชีพ/ธุรกิจ ตามธาตุ (5 ธาตุ)",
+    label: "(เลิกใช้ → ylc_career) อาชีพ/ธุรกิจ ตามธาตุ (5 ธาตุ)",
     description: "รายชื่ออาชีพ/ธุรกิจของแต่ละธาตุ — บทอาชีพหยิบตามธาตุที่ควร/ไม่ควรทำ (ตารางหาอาชีพ)",
     keyKind: "element",
     sourceFile: "อาชีพ 5 ธาตุ.txt",
   },
   {
     key: "daymaster_strength",
-    label: "บท 1 · ดิถี/กำลัง (10 ราศีบน × 5 ดิถี)",
+    label: "(เลิกใช้ → ylc_dithi) บท 1 · ดิถี/กำลัง (10 ราศีบน × 5 ดิถี)",
     description: "นิสัยตามราศีบนหลักวัน × กำลังดิถี (50 ช่อง) — บท 1 กล่อง 'กำลังดิถี' (ซินแสกรอก)",
     keyKind: "stemBand",
     sourceFile: "(กรอกในแอดมิน)",
   },
   {
     key: "zodiac_nisai",
-    label: "บท 1 · 12 นักษัตร (ราศีล่างหลักวัน)",
+    label: "(เลิกใช้ → ylc_zodiac) บท 1 · 12 นักษัตร (ราศีล่างหลักวัน)",
     description: "นิสัยราย 12 นักษัตร (ราศีล่าง) — บท 1 กล่อง '12 นักษัตร'",
     keyKind: "branch",
     sourceFile: "นิสัย 12 นักษัตร.txt",
   },
   {
     key: "ganzhi_nisai",
-    label: "บท 1 · 60 กะจื่อ (ราศีบน-ล่างหลักวัน)",
+    label: "(เลิกใช้ → ylc_jiazi) บท 1 · 60 กะจื่อ (ราศีบน-ล่างหลักวัน)",
     description: "นิสัยราย 60 กะจื่อ (ราศีบน+ล่างหลักวัน) — บท 1 กล่อง '60 กะจื่อ'",
     keyKind: "ganzhi",
     sourceFile: "ลักษณะนิสัย 60 แบบ.txt",
   },
   {
     key: "stem_nisai",
-    label: "บท 1 · นิสัยราศีบน 10 ก้าน (ฉายา/พลังงาน/อุปนิสัย)",
+    label: "(เลิกใช้ → ylc_dithi) บท 1 · นิสัยราศีบน 10 ก้าน (ฉายา/พลังงาน/อุปนิสัย)",
     description:
       "นิสัยรายราศีบน 10 ก้าน (ฉายา+ลักษณะพลังงาน+อุปนิสัย) — บท 1 เพิ่มเติมในกล่อง '60 กะจื่อ' มุมธรรมชาติของราศีบนหลักวัน",
     keyKind: "stem",
@@ -181,7 +324,7 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "dark_side_by_element",
-    label: "บท 1 · นิสัยด้านมืด 5 ธาตุ (ตามธาตุดิถี)",
+    label: "(เลิกใช้ → ylc_element_story) บท 1 · นิสัยด้านมืด 5 ธาตุ (ตามธาตุดิถี)",
     description:
       "ด้านมืดของอารมณ์เมื่อธาตุร้อน/แห้งเกินไป รายธาตุดิถี (ราศีบนหลักวัน) — บท 1 กล่อง 'นิสัยด้านมืดตามธาตุ'",
     keyKind: "element",
@@ -212,14 +355,14 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "dithi_transfer_invest",
-    label: "บทที่ 3 ดิถีถ่ายเทการลงทุน",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บทที่ 3 ดิถีถ่ายเทการลงทุน",
     description: "คำอ่าน 'ดิถี → ถ่ายเท → ผลลัพธ์' รายก้านดิถี×ปลายทาง — บท 3 (การลงทุน)",
     keyKind: "stemTransfer",
     sourceFile: "(กรอกในแอดมิน)",
   },
   {
     key: "dithi_transfer_spend",
-    label: "บทที่ 3 ดิถีถ่ายเทการใช้จ่าย",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บทที่ 3 ดิถีถ่ายเทการใช้จ่าย",
     description: "คำอ่าน 'ดิถี → ถ่ายเท → ผลลัพธ์' รายก้านดิถี×ปลายทาง — บท 3 (การใช้จ่าย)",
     keyKind: "stemTransfer",
     sourceFile: "(กรอกในแอดมิน)",
@@ -233,21 +376,21 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "fortune_dithi",
-    label: "บท 3 · โชคลาภดิถี (ก้านดิถี|ปลายทาง)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · โชคลาภดิถี (ก้านดิถี|ปลายทาง)",
     description: "คำอ่านโชคลาภของดิถี = ก้านดิถี → ธาตุที่ดิถีพิฆาต (財) · คีย์ '{ดิถี}|{ปลายทาง}' (ซินแสกรอกในแอดมิน)",
     keyKind: "stemTransfer",
     sourceFile: "(กรอกในแอดมิน)",
   },
   {
     key: "fortune_business",
-    label: "บท 3 · โชคลาภจากธุรกิจ (ก้านดิถี|ปลายทาง)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · โชคลาภจากธุรกิจ (ก้านดิถี|ปลายทาง)",
     description: "คำอ่านโชคลาภธุรกิจ = ลาภของลาภ (財 ของ 財) · คีย์ '{ดิถี}|{ปลายทาง}' (ซินแสกรอกในแอดมิน)",
     keyKind: "stemTransfer",
     sourceFile: "(กรอกในแอดมิน)",
   },
   {
     key: "fortune_month",
-    label: "บท 3 · โชคลาภหลักเดือน (ก้านเดือน|ปลายทาง)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · โชคลาภหลักเดือน (ก้านเดือน|ปลายทาง)",
     description: "คำอ่านโชคลาภหลักเดือน = ก้านเดือน → 財 ของก้านเดือน (สูตรรอซินแสยืนยัน) · คีย์ '{ก้านเดือน}|{ปลายทาง}'",
     keyKind: "stemTransfer",
     sourceFile: "(กรอกในแอดมิน)",
@@ -395,7 +538,7 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "fame_honor",
-    label: "บท 1 · ชื่อเสียงและเกียรติยศ (ดาวจิ้งซิ้ง 4 กะจื่อ)",
+    label: "(เลิกใช้ → ดาวพิเศษในโค้ด) บท 1 · ชื่อเสียงและเกียรติยศ (ดาวจิ้งซิ้ง 4 กะจื่อ)",
     description:
       "ดาวเด่นดัง (จิ้งซิ้ง) — จับเมื่อดวงมีกะจื่อพิเศษ 甲子/甲午/己酉/己卯 ในเสาใดก็ได้ → ศักยภาพด้านชื่อเสียง/การยอมรับ · บท 1 กล่อง 'ชื่อเสียงและเกียรติยศ' · เนื้อ curated จาก 1.ชื่อเสียงและเกียรติยศ.docx",
     keyKind: "ganzhi",
@@ -403,7 +546,7 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "customer_state",
-    label: "บท 3 · ลูกค้า ตาม 12 เชี่ยงแซ (หลักปี)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · ลูกค้า ตาม 12 เชี่ยงแซ (หลักปี)",
     description:
       "ลักษณะลูกค้าที่ทายจากเชี่ยงแซของหลักปี (ราศีบนเทียบราศีล่าง) — บท 3 กล่อง 'ลูกค้า' · เนื้อ curated จาก 3.ลูกค้า 12 เชี่ยงแซ.docx",
     keyKind: "state",
@@ -411,7 +554,7 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "business_state",
-    label: "บท 3 · ธุรกิจ ตาม 12 เชี่ยงแซ (หลักเดือน)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · ธุรกิจ ตาม 12 เชี่ยงแซ (หลักเดือน)",
     description:
       "ประเภทธุรกิจที่ทายจากเชี่ยงแซของหลักเดือน (ราศีบนเทียบราศีล่าง) — บท 3 กล่อง 'ธุรกิจ' · เนื้อ curated จาก 3.ธุรกิจ 12 เชี่ยงแซ.docx",
     keyKind: "state",
@@ -419,7 +562,7 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "spending_state",
-    label: "บท 3 · การใช้จ่าย ตาม 12 เชี่ยงแซ (ธาตุถ่ายเท 食傷)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · การใช้จ่าย ตาม 12 เชี่ยงแซ (ธาตุถ่ายเท 食傷)",
     description:
       "ลักษณะการใช้จ่ายที่ทายจากเชี่ยงแซของเสาที่ 'ธาตุถ่ายเท' (食傷) ของดิถีปรากฏ — บท 3 กล่อง 'การใช้จ่าย' · เนื้อ curated จาก 3.การใช้จ่าย 12 เชี่ยงแซ.docx",
     keyKind: "state",
@@ -506,7 +649,7 @@ export const NEWDATA_GROUPS: readonly NewdataGroup[] = [
   },
   {
     key: "wealth_advice_fixed",
-    label: "บท 3 · ข้อเสนอแนะเรื่องโชคลาภ (fix ทุกคน)",
+    label: "(เลิกใช้ → กฎบท 3 ในโค้ด) บท 3 · ข้อเสนอแนะเรื่องโชคลาภ (fix ทุกคน)",
     description:
       "ข้อเสนอแนะการเงินกลางที่ใช้กับทุกดวง (วางแผน/วินัย/ลงมือทำ/คิดบวก) — บท 3 กล่องข้อเสนอแนะ · คีย์เดียว 'ทุกคน'",
     keyKind: "fixed",

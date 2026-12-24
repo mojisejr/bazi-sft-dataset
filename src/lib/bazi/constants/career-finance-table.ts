@@ -8,7 +8,7 @@
  *
  * pure + client-safe
  */
-import { CONTROLS, GENERATES, STEM_TO_ELEMENT } from "@/lib/bazi/symbolic-engine.constants";
+import { BRANCH_TO_ELEMENT, STEM_TO_ELEMENT } from "@/lib/bazi/symbolic-engine.constants";
 import { classifyOperatorStrengthScore } from "@/lib/bazi/constants/operator-strength";
 
 /** ธาตุไทย 5 ธาตุ — ใช้เป็นคีย์ทั้งตารางนี้และ group career_by_element */
@@ -41,32 +41,6 @@ export function careerBandFromId(id: string): CareerBand {
 /** จัดกำลังดิถี (คะแนน engine 5 band) → 3 band ของตาราง B */
 export function careerBandFromScore(score: number): CareerBand {
   return careerBandFromId(classifyOperatorStrengthScore(score).id);
-}
-
-/**
- * ธาตุที่ "ไม่ควรทำ" (heuristic — ไฟล์ต้นทางมีแต่ "ควรทำ"):
- * ปรับให้ตรง ground-truth ซินแส (4 ดวง 庚/辛/甲/丁): อันดับ 1 = ธาตุพิฆาตดิถี (官杀) เสมอ
- * ทุก band · อันดับ 2 = ธาตุส่งเสริมดิถี (印) เฉพาะดวงไม่อ่อน (สมดุล/แข็ง ยิ่งเติมกำลังล้น)
- *   - ดวงอ่อน → คืนแค่ [官杀] (อ่อนยังต้องพึ่ง 印 จึงไม่เลี่ยง)
- * ซินแสปรับ/ลบได้ในตัวแก้ (กล่องแก้ไขได้)
- */
-export function avoidElementsTh(dayElement: ElementTh, band: CareerBand): ElementTh[] {
-  const en = (Object.entries(EN_TO_TH).find(([, th]) => th === dayElement)?.[0]) as
-    | keyof typeof GENERATES
-    | undefined;
-  if (!en) return [];
-  const resourceEn = (Object.keys(GENERATES) as Array<keyof typeof GENERATES>).find(
-    (x) => GENERATES[x] === en,
-  );
-  const powerEn = (Object.keys(CONTROLS) as Array<keyof typeof CONTROLS>).find(
-    (x) => CONTROLS[x] === en,
-  );
-  const resource = resourceEn ? EN_TO_TH[resourceEn] : null; // ส่งเสริมดิถี (印)
-  const power = powerEn ? EN_TO_TH[powerEn] : null; // พิฆาตดิถี (官杀)
-
-  // อันดับ 1 = 官杀 เสมอ · อันดับ 2 = 印 เฉพาะดวงไม่อ่อน
-  const list = band === "weak" ? [power] : [power, resource];
-  return list.filter((x): x is ElementTh => Boolean(x));
 }
 
 /**
@@ -104,11 +78,92 @@ export const CAREER_FINANCE_TABLE: Record<
   },
 };
 
-/** ธาตุที่ควรทำ (เรียงลำดับ) สำหรับดิถี/กำลัง/ธาตุเดือน — [] ถ้าหาไม่เจอ */
-export function doElementsTh(
-  dayElement: ElementTh,
-  band: CareerBand,
-  monthElement: ElementTh,
-): ElementTh[] {
-  return CAREER_FINANCE_TABLE[dayElement]?.[band]?.[monthElement] ?? [];
+export type CareerPillar = { position: string; stem: string; branch: string };
+
+export type CareerElements = {
+  /** ธาตุที่ควรทำ เรียงอันดับ (ไม่เกิน 3) */
+  do: ElementTh[];
+  /** ธาตุที่ไม่ควรทำ เรียงอันดับ (ไม่เกิน 3 · ดวงอ่อนไม่เกิน 2) */
+  avoid: ElementTh[];
+  /** ธาตุใน do ที่เป็น "อาชีพเสริม" ช่วยลดธาตุพิฆาตดิถี (พิฆาตหลักเดือน จึงอยู่ท้าย) */
+  side: ElementTh | null;
+};
+
+const CYCLE: readonly ElementTh[] = ["ไม้", "ไฟ", "ดิน", "ทอง", "น้ำ"];
+
+function elementIndexOf(char: string): number {
+  const en =
+    STEM_TO_ELEMENT[char as keyof typeof STEM_TO_ELEMENT] ?? BRANCH_TO_ELEMENT[char as keyof typeof BRANCH_TO_ELEMENT];
+  return en ? CYCLE.indexOf(EN_TO_TH[en]!) : -1;
+}
+
+/**
+ * อาชีพ/ธุรกิจ ที่ควรทำ และไม่ควรทำ — กฎ Your Life Code บทที่ 2 (ซินแสนุ้ย 2026-12-21, ตรวจ 12 ดวง)
+ * ใช้พื้นดวงอย่างเดียว ไม่แยกตามวัยจร · strengthId = ระดับ 5 ชั้นของ engine · คืน null ถ้าเสาไม่ครบ
+ *
+ * ศัพท์: "ได้ประโยชน์กับหลักเดือน" = เป็นคู่ธาตุ/ส่งเสริม/โชคลาภ ของราศีบนหลักเดือน
+ *        "ทำให้หลักเดือนเสีย"      = พิฆาต หรือดูดกำลัง (ถ่ายเท) ราศีบนหลักเดือน
+ */
+export function careerElementsTh(pillars: readonly CareerPillar[], strengthId: string): CareerElements | null {
+  const day = pillars.find((p) => p.position === "day");
+  const month = pillars.find((p) => p.position === "month");
+  const d = day ? elementIndexOf(day.stem) : -1;
+  const m = month ? elementIndexOf(month.stem) : -1;
+  if (d < 0 || m < 0) return null;
+
+  /** ธาตุที่อยู่ห่างจากดิถี n ก้าว: 0 คู่ธาตุ · 1 ถ่ายเท · 2 โชคลาภ · 3 พิฆาต · 4 ส่งเสริม */
+  const fromDay = (step: number) => (d + step) % 5;
+  /** บทบาทของธาตุ e ต่อราศีบนหลักเดือน (เลขเดียวกับข้างบน) */
+  const toMonth = (e: number) => (e - m + 5) % 5;
+  const benefitsMonth = (e: number) => [0, 2, 4].includes(toMonth(e));
+  const harmsMonth = (e: number) => [1, 3].includes(toMonth(e));
+
+  // ดวงมีธาตุพิฆาตดิถีไหม (ไม่นับตัวดิถีเอง)
+  const otherChars = pillars.flatMap((p) => (p.position === "day" ? [p.branch] : [p.stem, p.branch]));
+  const threatened = otherChars.some((c) => elementIndexOf(c) === fromDay(3));
+
+  const band = careerBandFromId(strengthId);
+  let good: number[];
+  let side: number | null = null;
+  let bad: number[];
+
+  if (band === "weak") {
+    const candidates: Array<{ e: number; rank: number }> = [];
+    for (const e of [fromDay(0), fromDay(4)]) {
+      const killsMonth = toMonth(e) === 3;
+      if (killsMonth && !(e === fromDay(4) && threatened)) continue;
+      if (killsMonth) side = e;
+      candidates.push({ e, rank: killsMonth ? 2 : benefitsMonth(e) ? 0 : 1 });
+    }
+    // อันดับเท่ากันและมีธาตุพิฆาตดิถี → ธาตุส่งเสริมก่อน
+    const tie = (e: number) => (threatened && e === fromDay(4) ? 0 : 1);
+    good = candidates.sort((a, b) => a.rank - b.rank || tie(a.e) - tie(b.e)).map((c) => c.e);
+    // ดิถีกับหลักเดือนธาตุเดียวกัน → ธาตุโชคลาภยังได้ลาภ เป็นอันดับท้าย
+    if (m === d) good.push(fromDay(2));
+
+    const order = [fromDay(3), m === d ? fromDay(1) : fromDay(2), fromDay(2), fromDay(1), fromDay(4), fromDay(0)];
+    bad = [...new Set(order)].filter((e) => !good.includes(e)).slice(0, 2);
+  } else {
+    good = CAREER_FINANCE_TABLE[CYCLE[d]!][band][CYCLE[m]!].map((th) => CYCLE.indexOf(th));
+    // ดวงสมดุล: เพิ่มคู่ธาตุเป็นอันดับท้าย ถ้าได้ประโยชน์กับหลักเดือน
+    if (strengthId === "balanced" && !good.includes(d) && benefitsMonth(d) && good.length < 3) good.push(d);
+    // มีธาตุพิฆาตดิถี: ธาตุโชคลาภจะไปเลี้ยงธาตุพิฆาต → เลื่อนไปท้าย
+    const wealth = fromDay(2);
+    if (threatened && good.includes(wealth)) good = [...good.filter((e) => e !== wealth), wealth];
+
+    // ใส่เฉพาะธาตุที่ทำให้เสีย: พิฆาตดิถี → พิฆาตหลักเดือน → ธาตุถ่ายเทของดิถีถ้าทำให้หลักเดือนเสีย
+    const order = [fromDay(3), (m + 3) % 5, ...(harmsMonth(fromDay(1)) ? [fromDay(1)] : [])];
+    bad = [...new Set(order)].filter((e) => !good.includes(e));
+    // คู่ธาตุ ถ้าทำให้หลักเดือนเสีย หรือธาตุดิถีครองดวง (≥5 จาก 8 ตัว) — ครองดวงขึ้นก่อนธาตุโชคลาภ
+    const dominant = pillars.flatMap((p) => [p.stem, p.branch]).filter((c) => elementIndexOf(c) === d).length >= 5;
+    if (!good.includes(d) && !bad.includes(d) && (harmsMonth(d) || dominant)) {
+      const at = bad.indexOf(wealth);
+      if (dominant && at >= 1) bad.splice(at, 0, d);
+      else bad.push(d);
+    }
+    bad = bad.slice(0, 3);
+  }
+
+  const th = (e: number) => CYCLE[e]!;
+  return { do: good.map(th), avoid: bad.map(th), side: side === null ? null : th(side) };
 }

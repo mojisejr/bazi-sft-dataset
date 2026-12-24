@@ -6,9 +6,10 @@
  * เขียนตรงตาราง bazi_newdata (live) — ไม่มี draft/publish flow
  */
 import { NEWDATA_GROUPS } from "@/lib/bazi/newdata-groups";
-import { createDbNewdataRepository } from "@/lib/bazi/newdata-repository";
+import { createDbNewdataRepository, type NewdataRow } from "@/lib/bazi/newdata-repository";
 import { invalidateNewdataCache } from "@/lib/bazi/newdata.server";
 import type { NewdataValue } from "@/db/schema";
+import { YLC_DEFAULTS } from "@/lib/bazi/ylc/defaults";
 import { isAdminAuthorized } from "@/lib/admin-token";
 
 export const runtime = "nodejs";
@@ -19,6 +20,23 @@ function authorized(req: Request): boolean {
 
 function actorOf(req: Request): string | undefined {
   return req.headers.get("x-actor")?.trim() || undefined;
+}
+
+type AdminItem = Pick<NewdataRow, "itemKey" | "ordinal" | "value" | "updatedBy"> & { updatedAt: Date | null };
+
+/** แถวใน DB + เนื้อหาตั้งต้นที่มากับโค้ด (ylc_*) ของคีย์ที่ยังไม่ถูกแก้ — ตามลำดับของเนื้อหาตั้งต้น */
+function itemsOf(groupKey: string, rows: NewdataRow[]): AdminItem[] {
+  const saved: AdminItem[] = rows.map(({ itemKey, ordinal, value, updatedBy, updatedAt }) => ({
+    itemKey, ordinal, value, updatedBy, updatedAt,
+  }));
+  const defaults = Object.entries(YLC_DEFAULTS[groupKey] ?? {});
+  if (!defaults.length) return saved;
+  const savedByKey = new Map(saved.map((item) => [item.itemKey, item]));
+  const merged = defaults.map(
+    ([itemKey, value], ordinal) =>
+      savedByKey.get(itemKey) ?? { itemKey, ordinal, value, updatedBy: null, updatedAt: null },
+  );
+  return [...merged, ...saved.filter((item) => !YLC_DEFAULTS[groupKey]![item.itemKey])];
 }
 
 export async function GET(req: Request) {
@@ -47,13 +65,7 @@ export async function GET(req: Request) {
     description: g.description,
     keyKind: g.keyKind,
     sourceFile: g.sourceFile,
-    items: (byGroup.get(g.key) ?? []).map((row) => ({
-      itemKey: row.itemKey,
-      ordinal: row.ordinal,
-      value: row.value,
-      updatedBy: row.updatedBy,
-      updatedAt: row.updatedAt,
-    })),
+    items: itemsOf(g.key, byGroup.get(g.key) ?? []),
   }));
 
   return Response.json({ groups, unavailable });

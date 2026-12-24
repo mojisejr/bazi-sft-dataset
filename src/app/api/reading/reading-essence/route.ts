@@ -12,6 +12,7 @@ import { getNewdataMap } from "@/lib/bazi/newdata.server";
 import { extractChartFacts, matchAnnualYears, matchMonthLuck } from "@/lib/bazi/newdata-lookup";
 import { pillarsForDate } from "@/lib/bazi/almanac/almanac-engine";
 import { resolveChapterBoxes } from "@/lib/bazi/chapter-newdata-map";
+import { cautionHighlights } from "@/lib/bazi/ylc/cautions";
 import { TOPIC_PATH } from "@/lib/bazi/topic-path";
 import { primaryGuardianDeity } from "@/lib/bazi/topic-knowledge";
 
@@ -61,9 +62,10 @@ export async function POST(request: Request) {
       // work ไม่อยู่ที่นี่ — มาจาก /api/reading/career-finance แหล่งเดียว (รวมอาชีพ)
     };
 
-    // ข้อควรระวัง: กล่องที่ title มี "ระวัง" จากทุกบท
-    const cautions: string[] = [];
-    for (const boxes of byId.values()) {
+    // ข้อควรระวัง: บทที่ 1 แยกเป็นข้อสั้น ๆ (3 ข้อแรก) แล้วตามด้วยกล่องที่ title มี "ระวัง" ของบทอื่น
+    const cautions: string[] = cautionHighlights(bodyText(foundation, "ระวัง") ?? "").slice(0, 3);
+    for (const [id, boxes] of byId) {
+      if (id === "chart_foundation") continue;
       for (const b of boxes) {
         if (b?.body && b?.title?.includes("ระวัง")) cautions.push(b.body.trim());
       }

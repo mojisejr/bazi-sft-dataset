@@ -18,7 +18,8 @@ import {
 } from "@/lib/bazi/what-if/destiny";
 import { generateWhatIfStory } from "@/lib/bazi/what-if/story-llm";
 import { generateWhatIfImage } from "@/lib/bazi/what-if/image-gen";
-import { extractChartFacts, matchCareer, seasonalCareerBand } from "@/lib/bazi/newdata-lookup";
+import { careerElementsTh } from "@/lib/bazi/constants/career-finance-table";
+import { chartCareerBand, chartStrengthId, extractChartFacts, matchCareer } from "@/lib/bazi/newdata-lookup";
 import { getNewdataMap } from "@/lib/bazi/newdata.server";
 import { guardServerLlm } from "@/lib/bazi/llm-guard";
 import { logLlmUsage } from "@/lib/llm-usage/logger";
@@ -104,13 +105,14 @@ export async function POST(req: Request) {
       calendarSystem: "solar" as const,
     });
     const facts = extractChartFacts(state, gender, yearCe);
-    const band = seasonalCareerBand(facts);
+    const band = chartCareerBand(facts);
     const dayStem = facts.pillars.find((p) => p.position === "day")?.stem ?? "";
     const monthStem = facts.pillars.find((p) => p.position === "month")?.stem ?? "";
     const chartDestiny = computeDestinyFromChart({
       dayStem,
       monthStem,
       band,
+      doElements: careerElementsTh(facts.pillars, chartStrengthId(facts))?.do ?? [],
       birthYear: yearCe,
       currentJob,
     });

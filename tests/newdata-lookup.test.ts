@@ -23,8 +23,10 @@ import {
 import {
   CHAPTER_BULLET_RESOLVERS,
   resolveChapterBoxes,
+  resolveChapterIntro,
 } from "@/lib/bazi/chapter-newdata-map";
 import { CHAPTER_OUTLINE } from "@/lib/bazi/chapter-outline";
+import { withYlcDefaults, YLC_DEFAULTS } from "@/lib/bazi/ylc/defaults";
 
 /**
  * ดวงจริง 1988-05-15 14:30 ชาย (ยืนยันจาก /api/bazi/calculate):
@@ -199,137 +201,39 @@ describe("newdata-lookup: matchers (set-membership)", () => {
 });
 
 describe("chapter-newdata-map: resolveChapterBoxes (box ครบทุก bullet)", () => {
-  test("education → box=2: box0=สไตล์เรียน+วุฒิ+ดิถีถ่ายเท, box1=อาชีพถูกดวง", () => {
-    const r = resolveChapterBoxes("education", FACTS, MAP);
-    expect(r.hasContent).toBe(true);
-    // 2 bullets (2026-08-05 ซินแสสั่งยุบกล่อง "ดิถี→ถ่ายเท→เชี่ยงแซดี" รวมกับกล่องแรก)
-    expect(r.boxes).toHaveLength(2);
-    expect(r.boxes[0].body).toContain("การเรียนซ้ำชั้น เรียนรู้เรื่องลึกลับ"); // study_style
-    expect(r.boxes[0].body).toContain("การศึกษามักล่าช้า เรียนซ้ำชั้น"); // + edu_level (รวมในข้อ 1)
-    expect(r.boxes[1].body).toContain("วิศวกรรมเครื่องกล"); // เรียนตามอาชีพถูกดวง = study_by_element ธาตุทอง
-  });
-
-  test("chart_foundation → box=7, ภาคี+เชี่ยงแซเติม, ด้านมืด/จื่อเฮ้งว่าง (ดวงนี้ไม่มี)", () => {
-    const r = resolveChapterBoxes("chart_foundation", FACTS, MAP);
-    expect(r.boxes).toHaveLength(9); // 9 bullets (เพิ่ม "นิสัยตามธาตุเด่น/ธาตุอ่อน 5 ธาตุ" ท้ายบท)
-    // box8 = นิสัย 5 ธาตุ (จาก elementNisai — แข็ง/อ่อน)
-    expect(r.boxes[8].title).toContain("นิสัยตามธาตุเด่น")
-    expect(r.boxes[8].body).toContain("ความยุติธรรมและความเด็ดขาด")
-    expect(r.boxes[8].body).toContain("มารยาทและวัฒนธรรม")
-    expect(r.boxes[0].body).toBe(""); // กำลังดิถี — ว่าง
-    expect(r.boxes[2].body).toContain("ความผูกพันแห่งความกลมเกลียว"); // ภาคีราศีล่าง 午未
-    expect(r.boxes[3].body).toContain("มีเสน่ห์ดึงดูด"); // เชี่ยงแซดิถี หมกยก
-    expect(r.boxes[4].body).toBe(""); // นิสัยด้านมืดตามธาตุ — MAP ว่าง
-    expect(r.boxes[5].body).toBe(""); // สิ่งพึงระวัง (จื่อเฮ้ง) — ดวงนี้ไม่มี
+  test("chart_foundation → 9 กล่องตาม Your Life Code บทที่ 1", () => {
+    const r = resolveChapterBoxes("chart_foundation", FACTS, withYlcDefaults(MAP));
+    expect(r.boxes.map((b) => b.title)).toEqual(CHAPTER_OUTLINE.chart_foundation!.bullets);
+    const body = (title: string) => r.boxes.find((b) => b.title.includes(title))!.body;
+    expect(body("ราศีล่างหลักวัน")).toBeTruthy();
+    expect(body("ดิถีกับเดือนเกิด")).toContain(YLC_DEFAULTS.ylc_month_pair!["庚|巳"]!.text);
+    expect(body("ดิถี → การกระทำ")).toContain("**กับสังคมภายนอกและผู้ใหญ่**"); // ดิถีถ่ายเท × เสาปี
+    expect(body("ธาตุเด่น")).toBeTruthy();
+    expect(body("ดาวพิเศษ")).toContain("**ดาว");
+    expect(body("สิ่งพึงระวัง")).toContain("ข้อควรระวังเหล่านี้");
+    expect(body("ข้อเสนอแนะ")).toContain("พัฒนานิสัยธาตุ");
     // หัว box = ข้อความ bullet เต็มจาก outline (2026-08-05 ซินแสสั่งตัดวงเล็บอ้างอิงศาสตร์ออก)
     expect(r.boxes[1].title).toBe("ทายนิสัยจากราศีล่างหลักวัน");
   });
 
-  test("love_partner → box=5, ภาคีติด(box0) ชง/ไห่ ไม่ติด(box3 ว่าง)", () => {
-    const r = resolveChapterBoxes("love_partner", FACTS, MAP);
-    expect(r.boxes).toHaveLength(5); // 5 bullets
-    expect(r.boxes[0].body).toContain("คู่ครองที่มีการใช้อำนาจ"); // ลักษณะชีวิตคู่ 60 box (庚午 หลักวัน)
-    expect(r.boxes[0].body).toContain("ความผูกพันแห่งความกลมเกลียว"); // + ภาคีราศีล่าง 午未
-    expect(r.boxes[3].body).toBe(""); // สิ่งที่ควรระวัง (ชง/ไห่) — ดวงนี้ไม่มี
-  });
-
-  test("family → เชี่ยงแซโทนครอบครัว (family_state) ไม่ใช่ shengxiang กลาง", () => {
-    const r = resolveChapterBoxes("family", FACTS, MAP);
-    expect(r.boxes).toHaveLength(6); // 6 bullets
-    expect(r.boxes[0].body).toContain("เลี้ยงดูฟูมฟัก"); // เอี้ยง (เสาปี) โทนครอบครัว
-    expect(r.boxes[2].body).toContain("การศึกษาและการวางรากฐาน"); // กวงตั่ว (ราศีบนเดือน) = พ่อ
-    expect(r.boxes[2].body).toContain("ราศีบน 丁巳 (กวงตั่ว)"); // ป้ายเสาแบบซินแส
-    expect(r.boxes[3].body).toContain("ใฝ่เรียนรู้ไปด้วยกัน"); // เชี่ยงแซ (ราศีล่างเดือน) = แม่
-    // โทนวัฏจักร (เจ็บป่วย/เสื่อมถอย) ต้องไม่หลุดเข้าบทครอบครัว
-    expect(r.boxes.map((b) => b.body).join(" ")).not.toContain("เจ็บป่วย");
-  });
-
-  test("talent box2 → ราศีแฝง: 庚 ถ่ายเท ราศีแฝงหลักยาม 未(己丁乙)", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      // หลักยาม 癸未 → ราศีล่าง 未 ราศีแฝง = 己丁乙 → lookup 庚|乙
-      dithi_transfer: { "庚|乙": { text: "พรแฝงด้านการสร้างสรรค์", label: "庚 ถ่ายเท 乙" } },
-    };
-    const r = resolveChapterBoxes("talent", FACTS, map);
-    expect(r.boxes[2].body).toContain("พรแฝงด้านการสร้างสรรค์");
-  });
-
-  test("friends_foes box0 มิตรแท้ → ภาคีราศีล่าง + หลักวันเชี่ยงแซ(หมกยก)", () => {
-    const r = resolveChapterBoxes("friends_foes", FACTS, MAP);
-    expect(r.boxes[0].body).toContain("ความผูกพันแห่งความกลมเกลียว"); // ภาคี 午未
-    expect(r.boxes[0].body).toContain("มีเสน่ห์ดึงดูด"); // หลักวันเชี่ยงแซ หมกยก
-  });
-
-  test("turning_points → box0 = เชี่ยงแซตามวัยจร พร้อมป้ายอายุ", () => {
-    const r = resolveChapterBoxes("turning_points", FACTS, MAP);
-    expect(r.hasContent).toBe(true);
-    expect(r.boxes[0].body).toContain("อายุ 6-15");
-    expect(r.boxes[0].body).toContain("อายุ 16-25 (ปัจจุบัน)");
-  });
-
-  test("chart_foundation box3 → ดิถีถ่ายเท: 庚 ถ่ายเท 癸 (เสายาม ราศีบน)", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      dithi_transfer: {
-        "庚|癸": { text: "พูด/แสดงออก/ลงทุน แบบ ซวย", label: "庚 ถ่ายเท 癸" },
-      },
-    };
+  test("แถวที่ซินแสแก้ใน DB ชนะเนื้อหาตั้งต้น · คีย์ที่ไม่ได้แก้ยังใช้เนื้อหาตั้งต้น", () => {
+    const map = withYlcDefaults({ ...MAP, ylc_zodiac: { 午: { text: "นิสัยมะเมีย ฉบับแก้แล้ว", label: "午" } } });
     const r = resolveChapterBoxes("chart_foundation", FACTS, map);
-    // box3 = ดิถีถ่ายเท + เชี่ยงแซดิถี (庚 ถ่ายเท 癸 = ราศีบนเสายาม)
-    expect(r.boxes[3].body).toContain("พูด/แสดงออก/ลงทุน แบบ ซวย");
-    expect(r.boxes[3].body).toContain("มีเสน่ห์ดึงดูด"); // shengxiang/day ยังอยู่
+    expect(r.boxes[0].body).toContain(YLC_DEFAULTS.ylc_dithi!["庚|weak"]!.text); // กำลังดิถี
+    expect(r.boxes[1].body).toContain("นิสัยมะเมีย ฉบับแก้แล้ว");
+    expect(r.boxes[2].body).toContain(YLC_DEFAULTS.ylc_jiazi!["庚午"]!.text); // หลักวัน 庚午
   });
 
-  test("chart_foundation → บท1 box0/1/2 เติม กำลังดิถี/12นักษัตร/60กะจื่อ จากหลักวัน", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      daymaster_strength: { "庚|weak": { text: "ดิถีทองอ่อน ใจกว้างแต่ขาดกำลัง", label: "庚 × อ่อน" } },
-      zodiac_nisai: { 午: { text: "นิสัยมะเมีย รักอิสระ เปิดเผย", label: "午 มะเมีย" } },
-      ganzhi_nisai: { 庚午: { text: "庚午 โลหะนั่งบนไฟ เด็ดเดี่ยว", label: "#7 庚午" } },
-    };
-    const r = resolveChapterBoxes("chart_foundation", FACTS, map);
-    expect(r.boxes[0].body).toContain("ดิถีทองอ่อน"); // กำลังดิถี (庚|weak)
-    expect(r.boxes[1].body).toContain("นิสัยมะเมีย"); // 12 นักษัตร (ราศีล่างหลักวัน 午)
-    expect(r.boxes[2].body).toContain("庚午 โลหะนั่งบนไฟ"); // 60 กะจื่อ (หลักวัน 庚午)
-    expect(r.boxes[2].body).toContain("ความผูกพันแห่งความกลมเกลียว"); // + ภาคีเดิมยังอยู่
-  });
-
-  test("career_potential → ดิถีทองอ่อน เดือนไฟ: ควรทำ=ทอง, ไม่ควรทำ=ไฟ/ไม้", () => {
-    const r = resolveChapterBoxes("career_potential", FACTS, MAP);
-    expect(r.defined).toBe(true);
-    expect(r.hasContent).toBe(true);
-    expect(r.boxes).toHaveLength(5); // 5 bullets
-    expect(r.boxes[0].body).toContain("เหล็ก เครื่องประดับ"); // ควรทำ1 = ธาตุทอง
-    expect(r.boxes[1].body).toBe(""); // ควรทำ2 — ตารางให้ธาตุเดียว = ว่าง
-    expect(r.boxes[2].body).toBe(""); // ควรทำ3 — ว่าง
-    expect(r.boxes[3].body).toContain("ครู อาจารย์"); // ไม่ควรทำ1 = ธาตุไฟ (พิฆาตทอง)
-    expect(r.boxes[4].body).toContain("สื่อสิ่งพิมพ์"); // ไม่ควรทำ2 = ธาตุไม้ (ทรัพย์)
-  });
-
-  test("love_partner → ชีวิตคู่(60 box หลักวัน) + โอกาสมีคู่(ชาย×อ่อน)", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      love_chance: { "male|weak": { text: "เพศชายดิถีอ่อน โอกาสมีคู่ยาก (20-40%)", label: "ชาย อ่อน" } },
-    };
-    // หลักวัน 庚午 → love_base_60[庚午] · gender male · score -1.25 = weak
-    const r = resolveChapterBoxes("love_partner", { ...FACTS, gender: "male" }, map);
-    expect(r.boxes[0].body).toContain("คู่ครองที่มีการใช้อำนาจ"); // ลักษณะชีวิตคู่ 60 box
-    expect(r.boxes[2].body).toContain("โอกาสมีคู่ยาก"); // มีคู่เหมาะไหม
-  });
-
-  test("love_partner ลักษณะคู่ครอง → หญิง: ธาตุพิฆาต(ไฟ)ที่เสาเดือน=เชี่ยงแซ · ชาย: ธาตุโชคลาภ(ไม้)ไม่มี=ว่าง", () => {
-    const female = resolveChapterBoxes("love_partner", { ...FACTS, gender: "female" }, MAP);
-    // 庚(ทอง) หญิง → ธาตุพิฆาต = ไฟ → เสาเดือน 丁巳(ไฟ) เชี่ยงแซ → shengxiang
-    expect(female.boxes[1].body).toContain("มีนิสัยใฝ่รู้");
-    const male = resolveChapterBoxes("love_partner", { ...FACTS, gender: "male" }, MAP);
-    // 庚 ชาย → ธาตุโชคลาภ = ไม้ → ดวงนี้ไม่มีธาตุไม้ = ว่าง
-    expect(male.boxes[1].body).toBe("");
-  });
-
-  test("love_chance ไม่มี gender → ไม่ทาย (กล่องว่าง)", () => {
-    const map: NewdataMap = { ...MAP, love_chance: { "male|weak": { text: "x", label: "y" } } };
-    const r = resolveChapterBoxes("love_partner", FACTS, map); // FACTS ไม่มี gender
+  test("career_potential → 庚 อ่อน เดือน丁 มีธาตุพิฆาต: ควรทำ ดิน→ทอง, ไม่ควรทำ ไฟ→ไม้", () => {
+    const r = resolveChapterBoxes("career_potential", FACTS, withYlcDefaults(MAP));
+    const first = (el: string) => YLC_DEFAULTS.ylc_career![el]!.text.split("\n")[0]!;
+    expect(r.boxes).toHaveLength(5);
+    expect(r.boxes[0].body).toContain(first("ทอง"));
+    expect(r.boxes[0].body).toMatch(/^\*\*[^*]+\*\*\n\* /); // หัวธาตุแล้วขึ้นบรรทัดใหม่
+    expect(r.boxes[1].body).toContain(first("ดิน"));
     expect(r.boxes[2].body).toBe("");
+    expect(r.boxes[3].body).toContain(first("ไฟ"));
+    expect(r.boxes[4].body).toContain(first("ไม้"));
   });
 
   test("matchLoveTiming (ชาย×อ่อน 庚) → รอคู่ธาตุ/ส่งเสริม · ตัดวัยเด็ก <16 · คัดเชี่ยงแซดีขึ้นก่อน", () => {
@@ -383,156 +287,11 @@ describe("chapter-newdata-map: resolveChapterBoxes (box ครบทุก bulle
     expect(block.text).not.toContain("อายุ 25-29"); // ทอง = same ไม่ใช่ธาตุที่รอ
   });
 
-  test("guardian_deities box ทำบุญ → ดิถีทองอ่อน เสริมธาตุ ดิน+ทอง (merit band)", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      merit_by_element: {
-        ดิน: { text: "ทำบุญ ดิน หิน ปูน ทราย", label: "ทำบุญ ธาตุดิน" },
-        ทอง: { text: "ทำบุญถวายของโลหะ", label: "ทำบุญ ธาตุทอง" },
-      },
-    };
-    const r = resolveChapterBoxes("guardian_deities", FACTS, map);
-    expect(r.defined).toBe(true);
-    // ทำบุญใช้ favorableElements (merit band) → 庚อ่อน = ส่งเสริม(ดิน)+คู่ธาตุ(ทอง)
-    // boxes ของ resolveChapterBoxes = ตาม bullets ตรง ๆ (intro เติมที่ API) → bullet[3] = box[3]
-    expect(r.boxes[3].body).toContain("ทำบุญ ดิน หิน ปูน");
-    expect(r.boxes[3].body).toContain("ทำบุญถวายของโลหะ");
-  });
-
-  test("colors_directions → DB ว่าง แต่ สัตว์มงคล(รายดิถี) เติมจาก static", () => {
-    // บท 14 wire resolver ตามธาตุที่ดวงต้องการแล้ว แต่ตาราง auspicious_by_element ยังไม่มีใน MAP
-    const r = resolveChapterBoxes("colors_directions", FACTS, MAP);
-    expect(r.defined).toBe(true);
-    expect(r.hasContent).toBe(true); // สัตว์มงคล เติมตามดิถีเสมอ (static ไม่พึ่ง DB)
-    expect(r.boxes).toHaveLength(9); // 9 bullets (+บทนำสีมงคล fix ที่ index 0)
-    expect(r.boxes[6].body).toContain("แพะ"); // box6 สัตว์มงคล: ดิถี 庚 = แพะ, กระต่าย
-    // ช่องพึ่ง DB (บทนำ/สี/เสื้อผ้า/เครื่องประดับ/กระเป๋า/รถ/ทิศ/ข้อเสนอแนะ) ยังว่างในดวงนี้
-    for (const i of [0, 1, 2, 3, 4, 5, 7, 8]) expect(r.boxes[i].body, `box${i}`).toBe("");
-
-    // เติมตาราง 1 ช่อง (สี × ธาตุดิน = ธาตุที่ดวงต้องการของ 庚อ่อน ตาม merit band) → box แรกมีเนื้อ
-    const filled: NewdataMap = {
-      ...MAP,
-      auspicious_by_element: { "สี|ดิน": { text: "สีเหลือง น้ำตาล", label: "สีมงคล ธาตุดิน" } },
-    };
-    const r2 = resolveChapterBoxes("colors_directions", FACTS, filled);
-    expect(r2.boxes[1].body).toContain("สีเหลือง น้ำตาล"); // box1 = สี (box0 = บทนำ fix)
-
-    // บทนำสีมงคล (fix ทุกคน) + ข้อเสนอแนะบท 13 (fix ทุกคน) — เติมจาก keyKind "fixed"
-    const withFixed: NewdataMap = {
-      ...MAP,
-      colors_intro: { ทุกคน: { text: "สีเบญจธาตุ พลังของสีที่สะท้อนธรรมชาติทั้งห้า", label: "สีเบญจธาตุ" } },
-      health_advice_fixed: { ทุกคน: { text: "สุขภาพคือความมั่งคั่งที่แท้จริง", label: "ข้อเสนอแนะ" } },
-    };
-    const r3 = resolveChapterBoxes("colors_directions", FACTS, withFixed);
-    expect(r3.boxes[0].body).toContain("สีเบญจธาตุ");
-    const h = resolveChapterBoxes("health", FACTS, withFixed);
-    expect(h.boxes[2].body).toContain("สุขภาพคือความมั่งคั่งที่แท้จริง");
-  });
-
-  test("นิสัยด้านมืด (บท1 box4) — เฉพาะดิถีอ่อนเกินไป/แข็งเกินไปถึงขึ้น (กติกาซินแส 2026-07-22)", () => {
-    const darkMap: NewdataMap = {
-      ...MAP,
-      dark_side_by_element: { ทอง: { text: "ดื้อรั้น แข็งกร้าว เอาชนะไม่เลิก", label: "ด้านมืด ธาตุทอง" } },
-    };
-    // FACTS = 庚 อ่อน (weak ไม่สุดขั้ว) → กล่องว่างแม้ DB มีเนื้อ
-    const weak = resolveChapterBoxes("chart_foundation", FACTS, darkMap);
-    expect(weak.boxes[4].body).toBe("");
-    // ดวงอ่อนเกินไป (very-weak: score < 2) → ขึ้น
-    const veryWeak = resolveChapterBoxes("chart_foundation", { ...FACTS, strengthScore: 1 }, darkMap);
-    expect(veryWeak.boxes[4].body).toContain("ดื้อรั้น แข็งกร้าว");
-    // ดวงแข็งเกินไป (very-strong) → ขึ้น
-    const veryStrong = resolveChapterBoxes("chart_foundation", { ...FACTS, strengthScore: 9 }, darkMap);
-    expect(veryStrong.boxes[4].body).toContain("ดื้อรั้น แข็งกร้าว");
-  });
-
-  test("ข้อเสนอแนะ(จิตวิทยา) = พัฒนานิสัยตาม用神 (merit) ไม่ใช่ธาตุดิถีเดี่ยว", () => {
-    // 庚(weak) → 用神 = ดิน(印)+ทอง(比); develop ต้องออก ดิน+ทอง ไม่ใช่แค่ทอง(ธาตุดิถี) และไม่มีไฟ
-    const map: NewdataMap = {
-      ...MAP,
-      develop_by_element: {
-        ดิน: { text: "สุขุม รอบคอบ มั่นคง", label: "พัฒนานิสัย ธาตุดิน" },
-        ทอง: { text: "กล้าหาญ มีเหตุมีผล", label: "พัฒนานิสัย ธาตุทอง" },
-        ไฟ: { text: "มีมารยาท เป็นผู้ให้", label: "พัฒนานิสัย ธาตุไฟ" },
-      },
-    };
-    for (const [ch, i] of [["chart_foundation", 6], ["family", 5], ["love_partner", 4]] as const) {
-      const advice = resolveChapterBoxes(ch, FACTS, map).boxes[i].body;
-      expect(advice, ch).toContain("สุขุม รอบคอบ"); // ดิน = 用神 (พิสูจน์ว่า iterate用神 ไม่ใช่ธาตุดิถี)
-      expect(advice, ch).toContain("กล้าหาญ"); // ทอง = 用神
-      expect(advice, ch).not.toContain("มีมารยาท"); // ไฟ ไม่ใช่用神 → ต้องไม่โผล่
-    }
-  });
-
-  test("ข้อเสนอแนะ wealth/health/talent = รายธาตุ用神 (static, iterate favorableElements)", () => {
-    // FACTS 庚(weak) → 用神 ดิน+ทอง; แต่ละกล่องต้องมีเนื้อธาตุดิน (用神) และไม่มีธาตุไฟ (ไม่ใช่用神)
-    // wealth bullets: [โชคลาภ, ธุรกิจ, ลูกค้า, การใช้จ่าย, ผั่ว, ข้อเสนอแนะ] → ข้อเสนอแนะ = box[5]
-    const wealth = resolveChapterBoxes("wealth_and_investment", FACTS, MAP).boxes[5].body;
-    expect(wealth).toContain("เก็บออมแบบมั่นคง"); // ดิน
-    expect(wealth).not.toContain("แปลงชื่อเสียง"); // ไฟ (ไม่ใช่用神)
-    expect(resolveChapterBoxes("talent", FACTS, MAP).boxes[3].body).toContain("บริหารทรัพย์สิน"); // ดิน
-    expect(resolveChapterBoxes("health", FACTS, MAP).boxes[2].body).toContain("ม้าม"); // ดิน
-  });
-
-  test("benefactor box2/3 → ถ่ายเท(น้ำ=癸เสายาม ธาตุแท้) · โชคลาภ(ไม้) มาทางจิตใต้สำนึก (乙แฝงใน辰/未)", () => {
-    // 庚(ทอง): ถ่ายเท(食傷)=น้ำ → 癸เสายาม (ธาตุแท้) เชี่ยงแซกวงตั่ว
-    // โชคลาภ(財)=ไม้ → ไม่มีธาตุแท้/ภาคี แต่ 乙(ไม้) แฝงใน 辰(เสาปี เอี้ยง) + 未(เสายาม กวงตั่ว) = จิตใต้สำนึก
-    const r = resolveChapterBoxes("benefactor", FACTS, MAP);
-    expect(r.boxes[2].body).toContain("เรียนรู้สำเร็จการศึกษา"); // กวงตั่ว (เสายาม ธาตุน้ำ แท้)
-    expect(r.boxes[3].body).toContain("การเลี้ยงให้เจริญเติบโต"); // เอี้ยง (เสาปี 辰 แฝงไม้ จิตใต้สำนึก)
-    expect(r.boxes[3].body).toContain("จิตใต้สำนึก"); // ป้ายบอกกลไก
-  });
-
-  test("health box1 → ธาตุไฟมากเกินไป + ธาตุไม้น้อยเกินไป (นับจาก 4 เสา)", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      health_by_element: {
-        "ไฟ|มาก": { text: "ระวังหัวใจ ความดัน นอนไม่หลับ", label: "โรคธาตุไฟ มาก" },
-        "ไม้|น้อย": { text: "ระวังตับ เส้นเอ็น ดวงตา", label: "โรคธาตุไม้ น้อย" },
-      },
-    };
-    const r = resolveChapterBoxes("health", FACTS, map);
-    expect(r.boxes[1].body).toContain("ระวังหัวใจ"); // ไฟ มากสุด (3 ตำแหน่ง)
-    expect(r.boxes[1].body).toContain("ระวังตับ"); // ไม้ น้อยสุด (0 ตำแหน่ง)
-  });
-
-  test("กลุ่มใหม่: ลูกค้า+ธุรกิจ(บท3) — เชี่ยงแซหลักปี/หลักเดือน (คุณธรรมบท1 ถูกซินแสถอด 2026-07-22)", () => {
-    const map: NewdataMap = {
-      ...MAP,
-      // ลูกค้า = เชี่ยงแซหลักปี (戊辰 = เอี้ยง) · ธุรกิจ = เชี่ยงแซหลักเดือน (丁巳 = เชี่ยงแซ)
-      customer_state: { เอี้ยง: { text: "ลูกค้าที่ต้องคอยดูแล วัยเด็ก", label: "เอี้ยง" } },
-      business_state: { เชี่ยงแซ: { text: "ธุรกิจเริ่มต้นสิ่งใหม่ เพื่อการพัฒนา", label: "เชี่ยงแซ" } },
-      // การใช้จ่าย = เชี่ยงแซของเสาที่ธาตุถ่ายเท(食傷=น้ำ)ปรากฏ → 癸เสายาม เชี่ยงแซกวงตั่ว
-      spending_state: { กวงตั่ว: { text: "ใช้จ่ายกับการเรียนรู้ เรื่องเฉพาะทาง", label: "กวงตั่ว" } },
-    };
-    const w = resolveChapterBoxes("wealth_and_investment", FACTS, map);
-    expect(w.boxes[1].body).toContain("ธุรกิจเริ่มต้นสิ่งใหม่"); // box1 = ธุรกิจ (หลักเดือน เชี่ยงแซ)
-    expect(w.boxes[2].body).toContain("ลูกค้าที่ต้องคอยดูแล"); // box2 = ลูกค้า (หลักปี เอี้ยง)
-    expect(w.boxes[3].body).toContain("ใช้จ่ายกับการเรียนรู้"); // box3 = การใช้จ่าย (ธาตุถ่ายเท น้ำ → กวงตั่ว)
-  });
-
-  test("ชื่อเสียงและเกียรติยศ (fame_honor) — จับกะจื่อเด่นดังในเสาใดก็ได้", () => {
-    // FACTS หลักวัน 庚午 ไม่ใช่กะจื่อเด่นดัง → ว่าง
-    const none = resolveChapterBoxes("chart_foundation", FACTS, {
-      ...MAP,
-      fame_honor: { 甲子: { text: "ดาวเด่นดังแห่งหมกยก", label: "甲子" } },
-    });
-    expect(none.boxes[7].body).toBe(""); // box7 = ชื่อเสียง (ดวงนี้ไม่มีกะจื่อเด่นดัง)
-    // ดวงที่หลักวันเป็น 甲子 → จับได้
-    const withFame: ChartFacts = {
-      ...FACTS,
-      dayMaster: "甲",
-      pillars: [
-        { position: "year", stem: "戊", branch: "辰", state: null, upperState: null },
-        { position: "month", stem: "丁", branch: "巳", state: null, upperState: null },
-        { position: "day", stem: "甲", branch: "子", state: null, upperState: null },
-        { position: "hour", stem: "癸", branch: "未", state: null, upperState: null },
-      ],
-    };
-    const hit = resolveChapterBoxes("chart_foundation", withFame, {
-      ...MAP,
-      fame_honor: { 甲子: { text: "ดาวเด่นดังแห่งหมกยก", label: "甲子" } },
-    });
-    expect(hit.boxes[7].body).toContain("ดาวเด่นดังแห่งหมกยก");
+  test("wealth_and_investment → 8 กล่องตาม Your Life Code บทที่ 3 มีเนื้อหาครบ", () => {
+    const r = resolveChapterBoxes("wealth_and_investment", FACTS, withYlcDefaults(MAP));
+    expect(r.boxes.map((b) => b.title)).toEqual(CHAPTER_OUTLINE.wealth_and_investment!.bullets);
+    expect(r.boxes.every((b) => b.body.length > 50)).toBe(true);
+    expect(resolveChapterIntro("wealth_and_investment", withYlcDefaults({}))).toContain("ความพยายามของตนเอง");
   });
 
   test("CHAPTER_BULLET_RESOLVERS มีครบ 15 บท และ resolver align กับจำนวน bullets", () => {

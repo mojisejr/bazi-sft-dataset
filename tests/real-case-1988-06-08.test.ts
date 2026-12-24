@@ -30,16 +30,16 @@ describe("Real-world case: 8 June 1988, 12:08, female (vs 1.docx)", () => {
     expect(result.strengthScore).toBeLessThan(0); // ดิถีอ่อน
   });
 
-  test("useful-god readings lead with ธาตุน้ำ then ไม้, never ทอง (1.docx)", async () => {
+  test("useful-god readings: อาชีพธาตุน้ำ ไม่ใช่ทอง · สียังเป็นน้ำ+ไม้", async () => {
     const repository = createTestKnowledgeRepository();
     const result = await calculateBaziChart(RawInputSchema.parse(BIRTH_INPUT), repository);
     const raw = RawInputSchema.parse(BIRTH_INPUT);
 
-    // อาชีพ: น้ำ (ดีที่สุด) ก่อน แล้วไม้ (รอง) — ห้ามขึ้นด้วยทอง (官杀 ที่ต้องเลี่ยง)
+    // อาชีพ: กฎบทที่ 2 ชุดใหม่ (ซินแสนุ้ย ธ.ค. 2026) เหลือน้ำอย่างเดียว — ไม้พิฆาต 戊 หลักเดือน จึงตัดออก
+    // (1.docx เดิม: น้ำ แล้วไม้) · ทอง = ธาตุพิฆาตดิถี ต้องเลี่ยง
     const career = buildTopicHumanReading(result, "career_potential", raw)!;
     expect(career).toContain("อาชีพธาตุน้ำ");
-    expect(career).toContain("อาชีพธาตุไม้");
-    expect(career.indexOf("ธาตุน้ำ")).toBeLessThan(career.indexOf("ธาตุไม้"));
+    expect(career).not.toContain("อาชีพธาตุไม้");
     expect(career).not.toContain("อาชีพธาตุทอง");
 
     // สี/อัญมณี: น้ำ + ไม้

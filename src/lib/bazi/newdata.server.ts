@@ -1,12 +1,13 @@
 /**
  * Loader ของ NewData map — server-only, cache สั้น ๆ + fallback {} (DB ล่ม/ตารางยังไม่มี)
- * มิเรอร์ knowledge-override.server.ts: ถ้าโหลดไม่ได้ → คืน map ว่าง (บทจะเป็น placeholder)
+ * มิเรอร์ knowledge-override.server.ts: ถ้าโหลดไม่ได้ → เหลือเฉพาะเนื้อหาตั้งต้นที่มากับโค้ด (ylc_*)
  */
 import {
   createDbNewdataRepository,
   type NewdataMap,
   type NewdataRepository,
 } from "@/lib/bazi/newdata-repository";
+import { withYlcDefaults } from "@/lib/bazi/ylc/defaults";
 
 const CACHE_TTL_MS = 30_000;
 const EMPTY_MAP: NewdataMap = {};
@@ -30,9 +31,9 @@ export async function getNewdataMap(
   let map: NewdataMap;
   try {
     const repository = deps.repository ?? createDbNewdataRepository();
-    map = await repository.load();
+    map = withYlcDefaults(await repository.load());
   } catch {
-    map = EMPTY_MAP;
+    map = withYlcDefaults(EMPTY_MAP);
   }
 
   if (!deps.repository) {
