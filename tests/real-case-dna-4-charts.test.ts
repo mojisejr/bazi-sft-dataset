@@ -57,12 +57,13 @@ describe("DNA ดวงจีน 4 charts — day master matches the complete re
     expect(`${result.fourPillars.hour.stem}${result.fourPillars.hour.branch}`).toBe(chart.pillars.hour);
   });
 
-  // useful god (อาชีพ) ต้องตรงชุดธาตุกับเอกสาร — รวมเคส 病药/食傷制杀 (case1: 辛 ถูกไฟล้อม → ดิน+น้ำ)
+  // ธาตุอาชีพที่ควรทำ ตามกฎบทที่ 2 ชุดใหม่ (ซินแสนุ้ย ธ.ค. 2026)
+  // ต่างจากเอกสารเดิม 2 ดวง: case1 เดิมดิน+น้ำ · case4 เดิมดิน+ไฟ (ไฟพิฆาต 辛 หลักเดือน)
   const USEFUL_EXPECT = [
-    { l: "case1 辛 (ไฟล้อม → 食傷制杀)", d: "1966-09-29", t: "11:44", g: "female", want: ["ดิน", "น้ำ"] },
+    { l: "case1 辛 อ่อนเกินไป", d: "1966-09-29", t: "11:44", g: "female", want: ["ทอง", "ดิน"] },
     { l: "case2 己", d: "1981-03-12", t: "05:59", g: "male", want: ["ดิน", "ไฟ"] },
-    { l: "case3 丙 แข็ง", d: "1949-06-25", t: "12:00", g: "female", want: ["ดิน", "ทอง"] },
-    { l: "case4 戊", d: "1977-11-27", t: "00:26", g: "female", want: ["ดิน", "ไฟ"] },
+    { l: "case3 丙 สมดุล", d: "1949-06-25", t: "12:00", g: "female", want: ["ดิน", "ทอง"] },
+    { l: "case4 戊", d: "1977-11-27", t: "00:26", g: "female", want: ["ดิน"] },
   ] as const;
 
   test.each(USEFUL_EXPECT)("useful god matches doc set: $l", async (c) => {
@@ -84,16 +85,15 @@ describe("DNA ดวงจีน 4 charts — day master matches the complete re
     }
   });
 
-  // R5.2b (กฎ 得令 เฉพาะจุด): case3 (丙 เกิดเดือน 午 ไฟ = ถูกฤดู/月令旺) score 4.5 แดน balanced
-  //   → reading-band ต้องยกเป็น "strong" ตรงซินแส ("丙 แข็ง") · ดวงไม่ถูกฤดู (case2 己 ใบไม้ผลิ) ต้องไม่ถูกยก
-  test("得令: 丙 summer (case3) ยก reading-band เป็น strong; ดวงไม่ถูกฤดูไม่กระทบ", async () => {
+  // สูตร % ใหม่รวมแรงฤดูไว้ในราศีล่างหลักเดือน (1.75) แล้ว จึงไม่ยกระดับซ้ำในคำอ่าน
+  test("ดวงถูกฤดูใช้ระดับจากคะแนนตรง ๆ (เอกสารเดิม case3 = แข็ง, สูตรใหม่ = สมดุล)", async () => {
     const repository = createTestKnowledgeRepository();
     const case3 = await calculateBaziChart(
       RawInputSchema.parse({ birthDate: "1949-06-25", birthTime: "12:00", gender: "female", province: "Bangkok", calendarSystem: "solar", timezone: "Asia/Bangkok" }),
       repository,
     );
-    expect(case3.strengthScore).toBe(4.5); // คะแนนดิบไม่เปลี่ยน (ไม่แตะ score-classifier)
-    expect(getEngineStrengthBand(case3)).toBe("strong");
+    expect(case3.strengthScore).toBe(4);
+    expect(getEngineStrengthBand(case3)).toBe("balanced");
 
     const case2 = await calculateBaziChart(
       RawInputSchema.parse({ birthDate: "1981-03-12", birthTime: "05:59", gender: "male", province: "Bangkok", calendarSystem: "solar", timezone: "Asia/Bangkok" }),

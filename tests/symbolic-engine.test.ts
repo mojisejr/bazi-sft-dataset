@@ -181,7 +181,7 @@ describe("calculateBaziChart", () => {
     );
 
     expect(result.dayMaster).toBe("己");
-    expect(result.strengthScore).toBe(3.5);
+    expect(result.strengthScore).toBe(3.25);
     expect(result.ageSnapshot).toEqual({
       referenceDate: "2026-06-15",
       thaiAge: 33,
@@ -209,7 +209,7 @@ describe("calculateBaziChart", () => {
         TRACE_STEP_KEYS.mingGong.finalize,
       ],
     });
-    expect(result.explainable.strengthScore?.value).toBe(3.5);
+    expect(result.explainable.strengthScore?.value).toBe(3.25);
     expect(result.explainable.strengthScore?.trace).toMatchObject({
       engine: "orthodox-override",
       ruleName: "StrengthScore_WeightedSeasonalSupport",
@@ -406,7 +406,7 @@ describe("calculateBaziChart", () => {
       monthBranchTwelveQiStage: "沐浴",
       qiAdjustments: expect.any(Array),
       relationAdjustments: expect.any(Array),
-      result: 3.5,
+      result: 3.25,
     });
     expect(result.explainable.strengthScore?.trace?.rawVariables).not.toHaveProperty("hiddenContributions");
     expect(Array.isArray(result.explainable.strengthScore?.trace?.rawVariables?.visibleContributions)).toBe(true);

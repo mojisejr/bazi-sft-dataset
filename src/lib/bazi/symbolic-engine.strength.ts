@@ -3,7 +3,6 @@ import type {
   ExplainableValue,
 } from "@/lib/bazi/schema-types";
 import {
-  BRANCH_HIDDEN_STEMS,
   STEM_METAPHORS,
   STEM_TO_ELEMENT,
   SUPPORT_ELEMENT_METAPHORS,
@@ -11,16 +10,15 @@ import {
   GENERATES,
 } from "@/lib/bazi/symbolic-engine.constants";
 import {
-  OPERATOR_DOMINANCE,
   OPERATOR_FAVORABLE_BRANCHES,
   OPERATOR_FAVORABLE_STEMS,
+  OPERATOR_HENG_PAIRS,
   OPERATOR_PO_STEM_BRANCH,
   OPERATOR_RELATION_PENALTIES,
   OPERATOR_STRENGTH_POSITION_WEIGHTS,
 } from "@/lib/bazi/constants";
 import type {
   BranchInteractionResolution,
-  GeneralizedInteractionState,
   StrengthStageSnapshot,
   SupportedElement,
 } from "@/lib/bazi/symbolic-engine.types";
@@ -80,61 +78,9 @@ function hasFavorableBranch(dayMasterElement: SupportedElement, branch: string) 
   return OPERATOR_FAVORABLE_BRANCHES[dayMasterElement].includes(branch);
 }
 
-function normalizePairKey(left: string, right: string) {
-  const pairKey = [left, right].sort().join("|");
-
-  if (CLASH_PAIRS.has(pairKey)) {
-    return pairKey;
-  }
-
-  return [right, left].sort().join("|");
-}
-
-function hasGeneralizedBranchClash(
-  interactionState: GeneralizedInteractionState | undefined,
-  left: string,
-  right: string,
-) {
-  if (!interactionState) {
-    return false;
-  }
-
-  const label = normalizePairKey(left, right).replace("|", "");
-
-  return interactionState.relations.some((relation) => (
-    relation.familyKey === "earthly-branch-clash"
-    && relation.label === label
-  )) || interactionState.outcomes.some((outcome) => (
-    outcome.status !== "blocked"
-    && interactionState.relations.some((relation) => (
-      relation.id === outcome.relationId
-      && relation.familyKey === "earthly-branch-clash"
-      && relation.label === label
-    ))
-  ));
-}
-
-/** ตรวจว่าคู่กิ่งนี้อยู่ใน active list ใด (ชง/เฮ้ง/ผั่ว) — เทียบทั้งสองทิศ */
-function pairInList(list: string[], left: string, right: string) {
-  return list.includes(`${left}${right}`) || list.includes(`${right}${left}`);
-}
-
-/** "ชง" (冲 clash) หรือ "เฮ้ง" (刑 punishment) ระหว่างสองกิ่ง */
-function hasActiveConflict(
-  interactionResolution: BranchInteractionResolution,
-  left: string,
-  right: string,
-) {
-  if (hasGeneralizedBranchClash(interactionResolution.interactionState, left, right)) {
-    return true;
-  }
-
-  const label = normalizePairKey(left, right).replace("|", "");
-  if (interactionResolution.activeClashes.includes(label)) {
-    return true;
-  }
-
-  return pairInList(interactionResolution.activePunishments, left, right);
+/** ราศีล่างคู่นี้ "ชง" หรือ "เฮ้ง" (12 คู่ตามตำรา) กันไหม — ซำเฮ้ง/จื่อเฮ้ง ซินแสยังไม่ให้หักคะแนน */
+function isClashOrHeng(left: string, right: string) {
+  return [`${left}|${right}`, `${right}|${left}`].some((key) => CLASH_PAIRS.has(key) || OPERATOR_HENG_PAIRS.has(key));
 }
 
 /**
@@ -146,10 +92,8 @@ function isPoStemBranch(stem: string, branch: string) {
 }
 
 /**
- * โซนเชี่ยงแซ ±0.25 ตามสเปก: ในหนึ่งโซน ถ้ามีตำแหน่งใดเป็น "เชี่ยงแซตัวดี" ให้ +0.25
- * และถ้ามีตำแหน่งใดเป็น "เชี่ยงแซตัวเสีย" ให้ −0.25 (เป็นอิสระต่อกัน → โซนผสมหักลบเป็น 0)
- *   ตัวดี = เชี่ยงแซ/กวงตั่ว/ลิ่มกัว/ตี้อ๋วง/ทอ/เอี้ยง ; ตัวเสีย = หมกยก/ซวย/แป่/ซี่/เจ๊าะ
- * รับสมาชิกฝั่งดี/เสียแยกกัน เพราะบางโซน (B) สเปกให้สมาชิกฝั่งเสียต่างจากฝั่งดี (8.3 vs 8.6)
+ * โซนเชี่ยงแซ ±0.25 (ข้อ 8.2–8.7): โซนละครั้งเดียว มีตัวดีอย่างน้อย 1 ตำแหน่ง +0.25 · มีตัวเสีย −0.25
+ * สองฝั่งอิสระต่อกัน และสมาชิกต่างกันได้ (ราศีบนหลักเดือนนับเฉพาะฝั่งดี)
  */
 function resolveZoneQiAdjustments(
   zoneLabel: string,
@@ -165,71 +109,10 @@ function resolveZoneQiAdjustments(
   return out;
 }
 
-/**
- * โบนัสครอบงำ 从强 (印比ครอบงำ) — เมื่อธาตุพวกพ้อง (比劫) + ธาตุอุปถัมภ์ (印) ครอบงำผัง
- * จนเกือบไร้ธาตุถ่ายเท/ข่ม (食傷財官) ดิถีย่อมยกขึ้นแดน "แข็งมาก" ตามตำรา
- * นับหน่วยธาตุจากราศีบนทั้ง 4 + ราศีล่างชั้น 本气 ทั้ง 4 (รวม 8 หน่วย) แล้ววัดสัดส่วนฝ่ายหนุน
- * เปิดเฉพาะดวงที่ฐานคะแนนแตะแดน "แข็ง" แล้ว (baseScore >= minBaseScore) จึงไม่กระทบดวงสมดุล/อ่อน
- */
-function resolveDominanceBonus(
-  dayMasterElement: SupportedElement,
-  pillars: CalculatedStateValue["fourPillars"],
-  baseScore: number,
-): OperatorContribution | null {
-  if (baseScore < OPERATOR_DOMINANCE.minBaseScore) {
-    return null;
-  }
-
-  const resourceElement = (Object.keys(GENERATES) as SupportedElement[]).find(
-    (element) => GENERATES[element] === dayMasterElement,
-  );
-  const isSupportive = (element: SupportedElement | undefined) =>
-    element === dayMasterElement || element === resourceElement;
-
-  let supportive = 0;
-  let total = 0;
-  for (const key of ["year", "month", "day", "hour"] as const) {
-    const stemElement = STEM_TO_ELEMENT[pillars[key].stem as keyof typeof STEM_TO_ELEMENT];
-    if (stemElement) {
-      total += 1;
-      if (isSupportive(stemElement)) {
-        supportive += 1;
-      }
-    }
-
-    const mainHidden = (BRANCH_HIDDEN_STEMS[pillars[key].branch as keyof typeof BRANCH_HIDDEN_STEMS] ?? [])[0];
-    const branchElement = STEM_TO_ELEMENT[mainHidden as keyof typeof STEM_TO_ELEMENT];
-    if (branchElement) {
-      total += 1;
-      if (isSupportive(branchElement)) {
-        supportive += 1;
-      }
-    }
-  }
-
-  if (total === 0) {
-    return null;
-  }
-
-  const supportiveShare = supportive / total;
-  const tier = OPERATOR_DOMINANCE.tiers.find((candidate) => supportiveShare >= candidate.minSupportiveShare);
-  if (!tier) {
-    return null;
-  }
-
-  return {
-    label: "dominance",
-    symbol: `${supportive}/${total}`,
-    weight: tier.bonus,
-    source: "zone",
-  };
-}
-
 function computeStrengthScoreBreakdown(
   dayMasterStem: string,
   pillars: CalculatedStateValue["fourPillars"],
   stages: StrengthStageSnapshot,
-  interactionResolution: BranchInteractionResolution,
 ): OperatorStrengthBreakdown {
   const dayMasterElement = getElement(dayMasterStem);
   let score = 0;
@@ -300,28 +183,26 @@ function computeStrengthScoreBreakdown(
   // สเปกความแข็งแรงไม่นับโบนัสรากธาตุ (通根) — ใช้เฉพาะคะแนนตำแหน่ง 7 ช่อง + เชี่ยงแซ + ความสัมพันธ์
   const hiddenContributions: OperatorContribution[] = [];
 
-  // เชี่ยงแซของ "ราศีบน" (ดิถีเทียบก้าน) ของหลักเดือน/ปี — ใช้เฉพาะ "ฝั่งดี" ตามสเปก 8.3/8.4
+  // ราศีบน: เทียบเชี่ยงแซของดิถีกับก้านนั้น
+  const hourStemStage = resolveCanonicalStemPairStage(dayMasterStem, pillars.hour.stem);
   const monthStemStage = resolveCanonicalStemPairStage(dayMasterStem, pillars.month.stem);
   const yearStemStage = resolveCanonicalStemPairStage(dayMasterStem, pillars.year.stem);
 
-  // โซนเชี่ยงแซ ±0.25 (อิสระต่อโซน) — แนวประนีประนอม:
-  //  เพิ่ม "ฝั่งดี" ของราศีบนเดือน (8.3) และราศีบนปี (8.4) เข้ามาตามสเปก แต่คง "ฝั่งเสีย"
-  //  เป็นแบบเดิม (เฉพาะราศีล่าง) เพื่อไม่ให้เกิด penalty จากก้านที่ทำให้ขัดกับ band ในเอกสารต้นฉบับ
-  //  โซน A (8.2/8.5): ราศีล่างหลักวัน + ราศีล่างหลักเดือน
-  //  โซน B: ดี = ราศีล่างยาม + ราศีล่างเดือน + ราศีบนเดือน(8.3) ; เสีย = ราศีล่างยาม + ราศีล่างเดือน (เดิม)
-  //  โซน C: ดี = ราศีล่างปี + ราศีบนปี(8.4) ; เสีย = ราศีล่างปี (เดิม)
   const qiAdjustments = [
+    // 8.2 / 8.5
     ...resolveZoneQiAdjustments("dayMonthBranchZone", {
       good: [stages.day, stages.month],
       bad: [stages.day, stages.month],
     }),
+    // 8.3 / 8.6
     ...resolveZoneQiAdjustments("hourMonthStemZone", {
-      good: [stages.hour, stages.month, monthStemStage],
-      bad: [stages.hour, stages.month],
+      good: [hourStemStage, stages.hour, monthStemStage],
+      bad: [hourStemStage, stages.hour],
     }),
+    // 8.4 / 8.7
     ...resolveZoneQiAdjustments("yearZone", {
-      good: [stages.year, yearStemStage],
-      bad: [stages.year],
+      good: [yearStemStage, stages.year],
+      bad: [yearStemStage, stages.year],
     }),
   ];
 
@@ -349,7 +230,7 @@ function computeStrengthScoreBreakdown(
           source: "relation" as const,
         }
       : null,
-    hasActiveConflict(interactionResolution, pillars.month.branch, pillars.day.branch)
+    isClashOrHeng(pillars.month.branch, pillars.day.branch)
       ? {
           label: "monthBranchVsDayBranchConflict",
           symbol: `${pillars.month.branch}${pillars.day.branch}`,
@@ -357,7 +238,7 @@ function computeStrengthScoreBreakdown(
           source: "relation" as const,
         }
       : null,
-    hasActiveConflict(interactionResolution, pillars.day.branch, pillars.hour.branch)
+    isClashOrHeng(pillars.day.branch, pillars.hour.branch)
       ? {
           label: "dayBranchVsHourBranchConflict",
           symbol: `${pillars.day.branch}${pillars.hour.branch}`,
@@ -377,13 +258,6 @@ function computeStrengthScoreBreakdown(
   for (const adjustment of relationAdjustments) {
     score += adjustment.weight;
     penalties.clashes += Math.abs(adjustment.weight);
-  }
-
-  // 从强 dominance: คิดจากฐานคะแนนหลังรวมทุกปัจจัย แล้วยกแดนแข็ง → แข็งมาก
-  const dominanceBonus = resolveDominanceBonus(dayMasterElement, pillars, score);
-  if (dominanceBonus) {
-    score += dominanceBonus.weight;
-    qiAdjustments.push(dominanceBonus);
   }
 
   return {
@@ -407,7 +281,6 @@ export function buildStrengthScoreExplainable(
     dayMasterStem,
     pillars,
     stages,
-    interactionResolution,
   );
 
   return {

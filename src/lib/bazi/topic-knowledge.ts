@@ -21,6 +21,7 @@ import {
   resolveDisplayStemPairStage,
   resolveDisplayTwelveQiStage,
 } from "@/lib/bazi/pillar-display";
+import { careerElementsTh, type CareerElements } from "@/lib/bazi/constants/career-finance-table";
 import { classifyOperatorStrengthScore } from "@/lib/bazi/constants/operator-strength";
 import { buildOutputTransferReading } from "@/lib/bazi/output-transfer-reading";
 import {
@@ -287,22 +288,14 @@ function dayMasterElement(calculatedState: CalculatedStateValue): SupportedEleme
 }
 
 /** 得令 — ดิถี "ถูกฤดู": ธาตุดิถีตรงกับธาตุที่ครองเดือน (月令旺, เช่น 丙 ไฟ เกิดเดือน 午/巳)
- *  ดวงถูกฤดูย่อมแกร่งกว่าคะแนนดิบ เพราะสเปกคะแนน (strength-scoring-spec) ตัด 得令(+2) ออกเพื่อกันเฟ้อทั้งระบบ */
+ *  ใช้บอกในคำอ่านเท่านั้น ไม่ปรับระดับกำลัง (แรงฤดูอยู่ในคะแนนราศีล่างหลักเดือน 1.75 แล้ว) */
 function isSeasonalCommand(calculatedState: CalculatedStateValue): boolean {
   return branchElement(calculatedState.fourPillars.month.branch) === dayMasterElement(calculatedState);
 }
 
 function resolveStrengthBand(calculatedState: CalculatedStateValue): StrengthBand {
   try {
-    const band = classifyOperatorStrengthScore(calculatedState.strengthScore).id as StrengthBand;
-    // R5.2b (กฎ 得令 เฉพาะจุด): ดวง "สมดุล" ที่ถูกฤดู (月令旺) → ยก reading-band เป็น "แข็ง"
-    //   ชดเชย 得令(+2) ที่ตัดจากสูตรคะแนน เฉพาะแดน balanced (ดวง weak ที่ถูกฤดูยังคง weak) —
-    //   แก้ที่ band ของการอ่านเท่านั้น ไม่แตะ strengthScore/score-classifier (คง golden + ไม่ดัน global threshold)
-    //   ผล: DNA3 (丙 summer 4.5) = strong → useful god ตามมา [output=ดิน, wealth=ทอง] ตรงซินแส
-    if (band === "balanced" && isSeasonalCommand(calculatedState)) {
-      return "strong";
-    }
-    return band;
+    return classifyOperatorStrengthScore(calculatedState.strengthScore).id as StrengthBand;
   } catch {
     return "balanced";
   }
@@ -315,14 +308,10 @@ function resolveStrengthBand(calculatedState: CalculatedStateValue): StrengthBan
  * แล้วดูว่าเหลือธาตุไหนที่หนุนทั้ง 2 ฐาน เช่น 戊 (ดินกึ่งแข็ง) หลักเดือนราศีบนเป็นทอง →
  * ทำอาชีพธาตุดิน (อสังหา) ได้ เพราะดินหนุนดิถี+ก่อเกิดทอง; แต่ธาตุทอง (ถ่ายเท) จะดูดดิถีอ่อนลง
  *
- * คืน { recommend: ธาตุที่หนุนทั้งคู่ (ลาภที่หนุนเดือนตาม), drain: ธาตุถ่ายเทที่ดูดกำลังดิถี }
+ * คืนธาตุที่หนุนทั้งคู่ (ลาภที่หนุนเดือนตาม)
  */
-function resolveBalancedDualBaseCareer(calculatedState: CalculatedStateValue): {
-  recommend: SupportedElementValue[];
-  drain: SupportedElementValue;
-} {
+function resolveBalancedDualBase(calculatedState: CalculatedStateValue): SupportedElementValue[] {
   const dm = dayMasterElement(calculatedState);
-  const output = GENERATES[dm] as SupportedElementValue; // ถ่ายเท → ดูดกำลังดิถี
   const wealth = CONTROLS[dm] as SupportedElementValue; // ลาภ
   const resource = (Object.keys(GENERATES) as SupportedElementValue[]).find(
     (element) => GENERATES[element] === dm,
@@ -339,8 +328,7 @@ function resolveBalancedDualBaseCareer(calculatedState: CalculatedStateValue): {
   // ลาภที่ยังหนุนหลักเดือนด้วย → ใส่ต่อท้าย (ทำอาชีพโชคลาภได้ถ้าไม่ขัดเดือน)
   const wealthIfMonthOk = benefitsMonth(wealth) ? [wealth] : [];
 
-  const recommend = [...new Set([...both, ...wealthIfMonthOk])];
-  return { recommend, drain: output };
+  return [...new Set([...both, ...wealthIfMonthOk])];
 }
 
 // คะแนนขั้นต่ำที่ถือว่าดิถี "อ่อนแต่เกือบสมดุล" (upper-weak) — ใช้กับกฎ 身財両停 (leverage 財)
@@ -432,7 +420,7 @@ function resolveUsefulElements(calculatedState: CalculatedStateValue): ThaiEleme
   // balanced (กึ่งแข็งกึ่งอ่อน): ใช้ตรรกะควบ 2 ฐาน (ดิถี + หลักเดือน) ตามที่ซินแซกำชับ
   // fallback เป็น [ถ่ายเท, ลาภ] ถ้าไม่มีธาตุไหนหนุนทั้งสองฐาน
   if (band === "balanced") {
-    const { recommend } = resolveBalancedDualBaseCareer(calculatedState);
+    const recommend = resolveBalancedDualBase(calculatedState);
     const dualBase = (recommend.length > 0 ? recommend : [output, wealth]).map(elementLabel);
     return applyTiaohou([...new Set(dualBase)], calculatedState, band);
   }
@@ -3127,21 +3115,22 @@ export const MISC_TEMPLATE_TH: Record<string, string> = {
   careerFrameWeak: "ด้วยกำลังดิถีที่ไม่มากนัก ดวงนี้ไม่เหมาะกับการลุยเดี่ยวแบกทุกอย่างไว้คนเดียว ควรใช้ทักษะและความถนัด (ดาวถ่ายเท) เป็นเครื่องมือหาเงิน และทำงานในระบบที่มีคนช่วยซัพพอร์ต",
   careerFrameStrong: "ด้วยกำลังดิถีที่เข้มแข็ง ดวงนี้ลงมือทำเองได้เต็มที่ ควรเลือกงานที่ได้ระบายพลังออกมาเป็นผลงานและทรัพย์อย่างต่อเนื่อง",
   careerFrameBalanced: "ด้วยสภาวะดิถีที่กึ่งแข็งกึ่งอ่อน ดวงนี้เลือกอาชีพแบบ “ควบ 2 ฐาน” คือธาตุที่หนุนทั้งกำลังดิถีและหลักเดือนไปพร้อมกัน จะมั่นคงที่สุด",
-  careerUsefulRank1: " — อันดับ 1 (ธาตุส่งเสริมหลัก ดีที่สุด เลือกก่อนเพราะหนุนดิถีได้เต็มที่)",
-  careerUsefulRank2: " — อันดับ 2 (รองลงมา ดีกับดิถีโดยตรงอย่างเดียว)",
+  careerUsefulRank1: " — อันดับ 1 (ดีที่สุด เลือกก่อน)",
+  careerUsefulRank2: " — อันดับ 2 (รองลงมา)",
   careerItem: "อาชีพธาตุ{ธาตุ} (useful god){อันดับ}: {เนื้อหา}",
   careerLeadMulti: "สายอาชีพที่เป็นคุณกับดวงนี้คือสายงานที่เป็นธาตุส่งเสริมดิถี (useful god) ซึ่งจะดึงศักยภาพออกมาเป็นรายได้ได้เต็มที่ — แนะนำให้ทุ่มน้ำหนักราว 70% ไปที่กลุ่มอาชีพหลัก (อันดับ 1) และอีกราว 30% ที่กลุ่มเสริม (อันดับ 2) ดังนี้:",
   careerLeadSingle: "สายอาชีพที่เป็นคุณกับดวงนี้คือสายงานที่เป็นธาตุส่งเสริมดิถี (useful god) ซึ่งจะดึงศักยภาพออกมาเป็นรายได้ได้เต็มที่ ดังนี้:",
   careerAvoidItem: "อาชีพที่ควรเลี่ยง (ธาตุ{ธาตุ} = ธาตุที่พิฆาตดิถี): {เนื้อหา}",
   careerAvoidFallback: "อาชีพที่ควรเลี่ยงคือสายงานธาตุ{ธาตุ} ซึ่งเป็นธาตุที่กดดันและบั่นทอนกำลังของดวง",
   careerDrainAvoid: "อีกสายที่ไม่ค่อยเหมาะคืออาชีพธาตุ{ธาตุ} (ดาวถ่ายเท) เพราะจะดูดกำลังดิถีที่ก้ำกึ่งอยู่แล้วให้อ่อนลง ทำให้ฐานไม่แน่น",
-  careerRoleResource: "ธาตุส่งเสริมดิถี (印) หนุนกำลังดวงได้เต็มที่ จึงเป็นสายงานที่ดีที่สุด",
-  careerRoleCompanion: "คู่ธาตุดิถี (比) ช่วยเสริมกำลังดวงโดยตรง เหมาะเป็นสายงานรอง",
+  careerRoleResource: "ธาตุส่งเสริมดิถี (印) หนุนกำลังดวงได้เต็มที่",
+  careerRoleCompanion: "คู่ธาตุดิถี (比) ช่วยเสริมกำลังดวงโดยตรง",
   careerRoleOutput: "ดาวถ่ายเท (食傷) ได้ใช้ทักษะและความถนัดแปลงเป็นรายได้",
   careerRoleWealth: "ดาวลาภ (财) ที่ดิถีกำกับได้ = ทรัพย์เข้าหาดวงโดยตรง",
   careerRoleDefault: "ธาตุที่เป็นคุณกับดวง",
   careerDoBox: "อาชีพธาตุ{ธาตุ} (useful god) — {เหตุผล}",
   careerAvoidBox1: "สายงานธาตุ{ธาตุ} เป็นธาตุที่พิฆาตดิถี กดดันและบั่นทอนกำลังของดวง จึงควรเลี่ยงเป็นอันดับแรก",
+  careerAvoidOther: "สายงานธาตุ{ธาตุ} ไม่ช่วยหนุนดวงนี้ และทำให้กำลังดวงหรือหลักเดือนเสียสมดุล จึงควรเลี่ยงรองลงมา",
   careerAvoidBox2: "สายงานธาตุ{ธาตุ} (ดาวถ่ายเท) จะดูดกำลังดิถีที่ก้ำกึ่งอยู่แล้วให้อ่อนลง ทำให้ฐานไม่แน่น",
   // ── บท 8 หุ้นส่วน/ธุรกิจ ──
   partnerSeatGood: "ราศีล่างหลักวัน {ก้านล่าง} ({เชี่ยงแซ}) ขึ้นเชี่ยงแซดี → มีหุ้นส่วน/ผู้ร่วมงานได้ และมักได้คนที่ส่งเสริมกัน",
@@ -3860,11 +3849,36 @@ function buildDeitiesBoxes(calculatedState: CalculatedStateValue): string | null
 }
 
 /** บท 2 อาชีพ = กรอบ (ดิถีแข็ง-อ่อน + ดาวถ่ายเท=วิธีหาเงิน) + สายงานตามธาตุที่ดวงต้องการ */
+/** ธาตุอาชีพที่ควรทำ/ไม่ควรทำ — กฎเดียวกับบทที่ 2 ของ 15 บท, Planner และ what-if */
+function careerElementsOf(calculatedState: CalculatedStateValue): CareerElements {
+  const { hour, day, month, year } = calculatedState.fourPillars;
+  const pillars = Object.entries({ hour, day, month, year }).map(([position, p]) => ({
+    position,
+    stem: p.stem,
+    branch: p.branch,
+  }));
+  return (
+    careerElementsTh(pillars, resolveStrengthBand(calculatedState)) ?? { do: [], avoid: [], side: null }
+  );
+}
+
+/** เหตุผลที่ควรเลี่ยงธาตุที่ไม่ใช่ธาตุพิฆาตดิถี — ธาตุถ่ายเทของดวงสมดุลมีคำเฉพาะ (drainKey) */
+function careerAvoidReason(
+  element: ThaiElement,
+  dm: SupportedElementValue,
+  band: StrengthBand,
+  drainKey: "careerDrainAvoid" | "careerAvoidBox2",
+): string {
+  const drains = band === "balanced" && element === elementLabel(GENERATES[dm] as SupportedElementValue);
+  return fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, { "ธาตุ": element }, drains ? drainKey : "careerAvoidOther");
+}
+
 function buildCareerReading(calculatedState: CalculatedStateValue): string | null {
   const careers = parseSource7Careers();
   if (!careers) {
     return null;
   }
+  const career = careerElementsOf(calculatedState);
   const dm = dayMasterElement(calculatedState);
   const output = GENERATES[dm] as SupportedElementValue;
   const band = resolveStrengthBand(calculatedState);
@@ -3878,22 +3892,15 @@ function buildCareerReading(calculatedState: CalculatedStateValue): string | nul
       : fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, {}, "careerFrameBalanced");
   const moneyWay = fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, { "ธาตุ": elementLabel(output) }, "careerMoneyWay");
 
-  // ลำดับความสำคัญ useful god (ตามที่ซินแซกำชับ): ธาตุส่งเสริม (印 = ธาตุก่อเกิดดิถี) = อันดับ 1 ดีที่สุด,
-  // คู่ธาตุ (比 = ธาตุเดียวกับดิถี) = อันดับ 2 รองลงมา ช่วยเสริมกำลังดิถีโดยตรงเท่านั้น
-  const resourceTh = elementLabel(inverseGenerate(dm));
-  const companionTh = elementLabel(dm);
+  // อันดับ = ลำดับใน career.do (กฎบทที่ 2: ธาตุที่ได้ประโยชน์กับหลักเดือนขึ้นก่อน)
   const ft = (vars: Record<string, string>, key: string) =>
     fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, vars, key);
-  const usefulRank = (element: string): string =>
-    element === resourceTh
-      ? ft({}, "careerUsefulRank1")
-      : element === companionTh
-        ? ft({}, "careerUsefulRank2")
-        : "";
-  const lists = resolveUsefulElements(calculatedState)
-    .map((element) => {
+  const rankKeys = ["careerUsefulRank1", "careerUsefulRank2"];
+  const rankLabel = (idx: number): string => (rankKeys[idx] ? ft({}, rankKeys[idx]) : "");
+  const lists = career.do
+    .map((element, idx) => {
       const desc = careerText(element);
-      return desc ? ft({ "ธาตุ": element, "อันดับ": usefulRank(element), "เนื้อหา": desc }, "careerItem") : null;
+      return desc ? ft({ "ธาตุ": element, "อันดับ": rankLabel(idx), "เนื้อหา": desc }, "careerItem") : null;
     })
     .filter((segment): segment is string => Boolean(segment));
   // lead-clause นำกลุ่มลิสต์อาชีพ (YLC style) — เกริ่นจาก fact เดิม (useful god) ไม่เจาะจงชื่อธาตุเพื่อไม่ชนลำดับ test
@@ -3903,21 +3910,15 @@ function buildCareerReading(calculatedState: CalculatedStateValue): string | nul
         : ft({}, "careerLeadSingle"))
     : null;
 
-  // อาชีพที่ควรเลี่ยง = ธาตุพิฆาตดิถี (officer) ซึ่งกดดัน/บั่นทอนกำลังดวง
-  const officer = resolveOfficerElement(dm);
-  const avoidTh = elementLabel(officer);
-  const avoidDesc = careerText(avoidTh);
-  const avoid = avoidDesc
-    ? ft({ "ธาตุ": avoidTh, "เนื้อหา": avoidDesc }, "careerAvoidItem")
-    : ft({ "ธาตุ": avoidTh }, "careerAvoidFallback");
-
-  // balanced (กึ่งแข็งกึ่งอ่อน): เตือนธาตุถ่ายเทที่ดูดกำลังดิถีให้อ่อนลง (เช่น ดิน 戊 ไม่ควรทำอาชีพธาตุทอง)
-  const drainTh = band === "balanced"
-    ? elementLabel(resolveBalancedDualBaseCareer(calculatedState).drain)
-    : null;
-  const drainAvoid = drainTh && drainTh !== avoidTh
-    ? ft({ "ธาตุ": drainTh }, "careerDrainAvoid")
-    : null;
+  // อาชีพที่ควรเลี่ยง ตามลำดับในกฎบทที่ 2 (ธาตุพิฆาตดิถีมาก่อนเสมอ เว้นแต่ดวงใช้ธาตุนั้นได้)
+  const officerTh = elementLabel(resolveOfficerElement(dm));
+  const avoids = career.avoid.map((element) => {
+    if (element !== officerTh) return careerAvoidReason(element, dm, band, "careerDrainAvoid");
+    const desc = careerText(element);
+    return desc
+      ? ft({ "ธาตุ": element, "เนื้อหา": desc }, "careerAvoidItem")
+      : ft({ "ธาตุ": element }, "careerAvoidFallback");
+  });
 
   // Target/Market — วิธีทายที่ซินแซกำชับ: ดู 12 เชี่ยงแซของเสาปี (ราศีบน-vs-ล่าง)
   const yearPillar = calculatedState.fourPillars.year;
@@ -3951,7 +3952,7 @@ function buildCareerReading(calculatedState: CalculatedStateValue): string | nul
   // หมายเหตุ "ขาดก้านธาตุหนุน" และ "วิธีแก้เคล็ดถ้าเลี่ยงสายต้องห้ามไม่ได้" ถูกตัดออกจากบทนี้
   // ตามคำกำชับซินแซ — ย้ายไปอยู่ในบทแก้ดวง (บท 14/15) บทนี้ให้ "สิ่งที่ควรระวัง" เหลือแค่อาชีพที่ไม่ถูกดวง
 
-  return [frame, moneyWay, aptitudeBridge, careerLead, ...lists, avoid, drainAvoid, marketLine, customer, wealthCustomer, outputChannel]
+  return [frame, moneyWay, aptitudeBridge, careerLead, ...lists, ...avoids, marketLine, customer, wealthCustomer, outputChannel]
     .filter(Boolean)
     .join("\n\n");
 }
@@ -3968,6 +3969,7 @@ const CAREER_SUBTOPICS = {
   do3: "อาชีพ/ธุรกิจ ที่ควรทำ อันดับ 3",
   avoid1: "อาชีพ/ธุรกิจ ที่ไม่ควรทำ อันดับ 1",
   avoid2: "อาชีพ/ธุรกิจ ที่ไม่ควรทำ อันดับ 2",
+  avoid3: "อาชีพ/ธุรกิจ ที่ไม่ควรทำ อันดับ 3",
 } as const;
 
 /** เหตุผลว่าทำไมอาชีพสายธาตุนี้เป็นคุณกับดวง (อิงบทบาทธาตุเทียบดิถี) */
@@ -3997,6 +3999,7 @@ function buildCareerBoxes(calculatedState: CalculatedStateValue): string | null 
   if (!careers) {
     return null;
   }
+  const career = careerElementsOf(calculatedState);
   const dm = dayMasterElement(calculatedState);
   const output = GENERATES[dm] as SupportedElementValue;
   const band = resolveStrengthBand(calculatedState);
@@ -4044,7 +4047,7 @@ function buildCareerBoxes(calculatedState: CalculatedStateValue): string | null 
 
   // ── กล่องอาชีพ "ควรทำ" (อันดับ 1-3 ตามจำนวนธาตุที่เป็นคุณกับดวง) ──
   const doTitles = [CAREER_SUBTOPICS.do1, CAREER_SUBTOPICS.do2, CAREER_SUBTOPICS.do3];
-  const doBoxes = resolveUsefulElements(calculatedState)
+  const doBoxes = career.do
     .slice(0, 3)
     .map((element, idx) => {
       const desc = careerText(element);
@@ -4057,25 +4060,19 @@ function buildCareerBoxes(calculatedState: CalculatedStateValue): string | null 
       ]);
     });
 
-  // ── กล่องอาชีพ "ไม่ควรทำ" อันดับ 1 = ธาตุที่พิฆาตดิถี (官杀) กดดัน/บั่นทอนกำลังดวง ──
-  const avoidTh = elementLabel(resolveOfficerElement(dm));
-  const avoidBox1 = readingBox(CAREER_SUBTOPICS.avoid1, [
-    fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, { "ธาตุ": avoidTh }, "careerAvoidBox1"),
-    careerText(avoidTh) ?? null,
-  ]);
+  // ── กล่องอาชีพ "ไม่ควรทำ" ตามลำดับในกฎบทที่ 2 ──
+  const officerTh = elementLabel(resolveOfficerElement(dm));
+  const avoidTitles = [CAREER_SUBTOPICS.avoid1, CAREER_SUBTOPICS.avoid2, CAREER_SUBTOPICS.avoid3];
+  const avoidBoxes = career.avoid.slice(0, 3).map((element, idx) =>
+    readingBox(avoidTitles[idx], [
+      element === officerTh
+        ? fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, { "ธาตุ": element }, "careerAvoidBox1")
+        : careerAvoidReason(element, dm, band, "careerAvoidBox2"),
+      careerText(element) ?? null,
+    ]),
+  );
 
-  // ── กล่องอาชีพ "ไม่ควรทำ" อันดับ 2 (บางคนมี) = ดาวถ่ายเทที่ดูดกำลังดิถีกึ่งแข็งกึ่งอ่อน ──
-  const drainTh = band === "balanced"
-    ? elementLabel(resolveBalancedDualBaseCareer(calculatedState).drain)
-    : null;
-  const avoidBox2 = drainTh && drainTh !== avoidTh
-    ? readingBox(CAREER_SUBTOPICS.avoid2, [
-        fillTemplate("MISC_TEMPLATE_TH", MISC_TEMPLATE_TH, { "ธาตุ": drainTh }, "careerAvoidBox2"),
-        careerText(drainTh) ?? null,
-      ])
-    : "";
-
-  const boxes = [box1, ...doBoxes, avoidBox1, avoidBox2].filter((box) => box.length > 0);
+  const boxes = [box1, ...doBoxes, ...avoidBoxes].filter((box) => box.length > 0);
   return boxes.length > 0 ? boxes.join("\n\n") : null;
 }
 

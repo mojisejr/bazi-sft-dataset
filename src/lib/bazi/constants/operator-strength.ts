@@ -24,15 +24,10 @@ function hasMinInclusive(
   return Object.prototype.hasOwnProperty.call(candidate, "minInclusive");
 }
 
-// เกณฑ์ band ต่อเนื่องไม่มีช่องว่าง (รองรับคะแนนเศษจากโบนัสราก 通根/得地 + ฤดู 得令)
-// ขอบล่างใช้ minExclusive = ขอบบนชั้นก่อนหน้า → คะแนนใด ๆ จัด band ได้เสมอ ไม่ตกช่องว่าง
-// 2026-06-25: คืนเกณฑ์ band ตามสเปกซินแสข้อ 8.1 (เจ้าของระบบสั่งปรับ) — แทนที่ R5.2b calibration
-//   ที่มา: knownlage/distilled/เกณฑ์ความแข็งอ่อน_ดวง5แบบ/2026-04-23_strength-evaluation-step.md ข้อ 8.1
-//     <2 อ่อนมาก · 2.25–3.75 อ่อน · 4–5.5 สมดุล · 5.75–6.75 แข็ง · >7 แข็งมาก
-//   หมายเหตุ: สูตรคะแนน (ข้อ 7–8) = engine ปัจจุบันอยู่แล้ว (ไม่นับ 通根/得令) → คะแนน = สเกลตำรา
-//   คะแนนเป็นทวีคูณ 0.25 เสมอ → ตั้ง "จุดตัด" ที่กึ่งกลางกริด (.875/.625) ให้ขอบจำนวนเต็มตกถูกฝั่ง
-//     (เช่น score 2 = "อ่อน" ตรง ground truth ซินแส 己 ปี 1981)
-//   ⚠ ทับการอ่านมือ 2 ดวง: 1993 (0.25) / 1988 (1.0) ซินแสเคยอ่าน "อ่อน" → ตามสเปกเป็น "อ่อนมาก"
+// เกณฑ์ 5 ระดับ (ซินแสนุ้ย · Your Life Code บทที่ 1 ข้อ 8.1, 2026-12):
+//   <2 อ่อนเกินไป · 2–3.75 อ่อน · 4–5.5 สมดุล · 5.75–6.75 แข็ง · 7 ขึ้นไป แข็งเกินไป
+// คะแนนเป็นทวีคูณ 0.25 เสมอ → จุดตัดกึ่งกลางกริด (.875/.625) ให้ทุกคะแนนมีระดับ ไม่ตกช่องว่าง
+// คะแนน 2 และ 7 พอดี ตำราไม่ได้ระบุ — ไฟล์บทที่ 1 ใส่ 2 = อ่อน และ 7 = แข็งเกินไป ไว้ก่อน (รอซินแสยืนยัน)
 export const OPERATOR_STRENGTH_CLASS_BANDS = [
   {
     id: "very-weak",
@@ -67,7 +62,7 @@ export const OPERATOR_STRENGTH_CLASS_BANDS = [
     label: "แข็งเกินไป",
     displayLabel: "ดิถีแข็งเกินไป",
     minExclusive: 6.875,
-    maxInclusive: Number.POSITIVE_INFINITY, // >7
+    maxInclusive: Number.POSITIVE_INFINITY, // 7 ขึ้นไป
   },
 ] as const satisfies readonly OperatorStrengthClassBand[];
 
@@ -153,20 +148,6 @@ export const OPERATOR_BAD_QI_PENALTIES = {
   yearZone: 0.25,
 } as const;
 
-// โบนัสดิถี "แข็งมาก" (从强/印比ครอบงำ) — เพิ่มเมื่อธาตุพวกพ้อง (比劫) + ธาตุอุปถัมภ์ (印)
-// ครอบงำผังจนเกือบไร้ธาตุถ่ายเท/ข่ม (食傷財官) เพื่อยก band ดิถีแข็ง → แข็งมากตามตำรา
-// เปิดเฉพาะดวงที่ฐานคะแนนอยู่ในแดน "แข็ง" แล้ว (>= STRONG ขอบล่าง) จึงไม่กระทบดวงสมดุล/อ่อน
-// (โบนัสตั้งให้แรงพอยก 从强格 ขึ้นแดน "แข็งมาก" เพราะคะแนนหลักไม่นับ 通根 แล้ว)
-export const OPERATOR_DOMINANCE = {
-  /** ฐานคะแนนขั้นต่ำที่จะพิจารณาโบนัสครอบงำ (= ขอบล่าง band "แข็ง") */
-  minBaseScore: 5.5,
-  /** สัดส่วนธาตุพวกพ้อง+อุปถัมภ์ขั้นต่ำ และโบนัสที่ได้ (เรียงจากเข้มไปเบา) */
-  tiers: [
-    { minSupportiveShare: 0.7, bonus: 1.75 },
-    { minSupportiveShare: 0.6, bonus: 1.0 },
-  ],
-} as const;
-
 export const OPERATOR_RELATION_PENALTIES = {
   dayBranchVsDayMasterPo: 0.25,
   monthBranchVsDayMasterPo: 0.25,
@@ -188,6 +169,12 @@ export const OPERATOR_PO_STEM_BRANCH: Record<string, readonly string[]> = {
   壬: ["申"],
   癸: ["未"],
 } as const;
+
+/** เฮ้ง 12 คู่ตามตำรา Your Life Code บทที่ 1 (ตัวแรกทำให้ตัวหลังเสีย) */
+export const OPERATOR_HENG_PAIRS: ReadonlySet<string> = new Set([
+  "寅|亥", "午|卯", "戌|未", "卯|子", "未|辰", "亥|申",
+  "辰|丑", "申|巳", "子|酉", "巳|寅", "酉|午", "丑|戌",
+]);
 
 export function classifyOperatorStrengthScore(score: number) {
   const band = OPERATOR_STRENGTH_CLASS_BANDS.find((candidate) => {

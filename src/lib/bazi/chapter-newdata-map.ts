@@ -53,6 +53,17 @@ import {
   type PillarPosition,
 } from "@/lib/bazi/newdata-lookup";
 import type { NewdataMap } from "@/lib/bazi/newdata-repository";
+import {
+  matchYlcAdvice,
+  matchYlcCautions,
+  matchYlcElementStory,
+  matchYlcMonthPair,
+  matchYlcSection,
+  matchYlcStars,
+  matchYlcWealth,
+} from "@/lib/bazi/ylc/matchers";
+import type { YlcSection } from "@/lib/bazi/ylc/sections";
+import type { WealthChapter } from "@/lib/bazi/ylc/wealth";
 
 /** ตัวดึง NewData 1 ชนิด (ไม่มี title — title มาจาก bullet ของ outline) */
 type Resolver =
@@ -93,40 +104,34 @@ type Resolver =
   | { kind: "annualYears" }
   | { kind: "luckStars"; group: string }
   | { kind: "fixed"; group: string }
-  | { kind: "elementNisai" };
+  | { kind: "elementNisai" }
+  | { kind: "ylcMonthPair" }
+  | { kind: "ylcElementStory" }
+  | { kind: "ylcStars" }
+  | { kind: "ylcCautions" }
+  | { kind: "ylcAdvice" }
+  | { kind: "ylcWealth"; section: keyof WealthChapter }
+  | { kind: "ylcSection"; section: YlcSection };
 
 /**
  * key = topic id · ค่า = array เรียงตาม bullets ใน CHAPTER_OUTLINE[id].bullets (ดัชนีตรงกัน)
  * แต่ละช่อง = Resolver[] (0..n) ที่เติม box ของ bullet นั้น · [] = กล่องว่าง (รอซินแสเติม)
  */
 export const CHAPTER_BULLET_RESOLVERS: Record<string, Resolver[][]> = {
-  // 7 bullets: [กำลังดิถี] [12นักษัตร] [60กะจื่อ/ราศีบน-ล่าง] [ดิถี→ถ่ายเท→ผลลัพธ์] [นิสัยด้านมืดตามธาตุ] [สิ่งพึงระวัง] [ข้อเสนอแนะ]
+  // Your Life Code บทที่ 1 (ซินแสนุ้ย ธ.ค. 2026)
+  // 9 bullets: [กำลังดิถี] [12นักษัตร] [60กะจื่อ] [ดิถี×เดือนเกิด] [ดิถี→ถ่ายเท→ผลลัพธ์] [5 ธาตุ+ด้านมืด] [ดาวพิเศษ] [สิ่งพึงระวัง] [ข้อเสนอแนะ]
   chart_foundation: [
-    [{ kind: "dayMasterStrength", group: "daymaster_strength" }],
-    [{ kind: "branchOf", group: "zodiac_nisai", pillar: "day" }],
-    [
-      { kind: "ganzhiOf", group: "ganzhi_nisai", pillar: "day" },
-      { kind: "stemOf", group: "stem_nisai", pillar: "day" },
-      { kind: "stemPairs" },
-      { kind: "branchPairs", group: "combine_branch" },
-    ],
-    [
-      { kind: "dithiTransferPrioritized", group: "dithi_transfer" },
-      { kind: "state", group: "shengxiang", pillar: "day" },
-    ],
-    // นิสัยด้านมืด — ซินแสกำหนด: เฉพาะดิถีอ่อนเกินไป/แข็งเกินไปถึงมีด้านมืด (ดวงอื่นกล่องว่าง)
-    [{ kind: "dayElement", group: "dark_side_by_element", onlyExtremeStrength: true }],
-    [{ kind: "selfPunish" }],
-    // ข้อเสนอแนะ = พัฒนานิสัยตาม "ธาตุปรับดวง" (用神) — iterate favorableElements (merit) ไม่ใช่ธาตุดิถีเดี่ยว
-    [{ kind: "merit", group: "develop_by_element" }],
-    // (2026-07-22 ซินแสสั่งเอาออก: รูปร่างหน้าตา/บุคลิกภาพ + คุณธรรมประจำธาตุ —
-    //  กลุ่ม appearance_state/appearance_element/virtue_by_element เหลือเป็นสำรอง ไม่ถูกอ้าง)
-    // ชื่อเสียงและเกียรติยศ (ดาวจิ้งซิ้ง) = มีกะจื่อเด่นดังในเสาใดก็ได้ (ว่างถ้าไม่มี)
-    [{ kind: "fameHonor", group: "fame_honor" }],
-    // นิสัย 5 ธาตุ แข็ง/อ่อน (คำนวณจาก elementNisai ใน calculatedState — แหล่งเดียวกับหน้าดวงของฉัน)
-    [{ kind: "elementNisai" }],
+    [{ kind: "dayMasterStrength", group: "ylc_dithi" }],
+    [{ kind: "branchOf", group: "ylc_zodiac", pillar: "day" }],
+    [{ kind: "ganzhiOf", group: "ylc_jiazi", pillar: "day" }],
+    [{ kind: "ylcMonthPair" }],
+    [{ kind: "ylcSection", section: "transfer" }],
+    [{ kind: "ylcElementStory" }],
+    [{ kind: "ylcStars" }],
+    [{ kind: "ylcCautions" }],
+    [{ kind: "ylcAdvice" }],
   ],
-  // 5 bullets: [ควรทำ1] [ควรทำ2] [ควรทำ3 (บางคนมี)] [ไม่ควรทำ1] [ไม่ควรทำ2 (บางคนมี)]
+  // 5 bullets: [ควรทำ 1-3] [ไม่ควรทำ 1-2] — อันดับ 2-3 บางคนไม่มี
   career_potential: [
     [{ kind: "career", role: "do", order: 1 }],
     [{ kind: "career", role: "do", order: 2 }],
@@ -134,189 +139,88 @@ export const CHAPTER_BULLET_RESOLVERS: Record<string, Resolver[][]> = {
     [{ kind: "career", role: "avoid", order: 1 }],
     [{ kind: "career", role: "avoid", order: 2 }],
   ],
-  // 3 bullets: [โชคลาภ ดิถี→ถ่ายเท→ผลลัพธ์] [ผั่วไฉ่โข่ว] [ข้อเสนอแนะ]
-  // ถ่ายเท = อ้างทุกรูปแบบ+จัดลำดับ (prioritized) · โชคลาภ = กลุ่มใหม่ fortune_* (ดิถี/ธุรกิจ/หลักเดือน)
+  // Your Life Code บทที่ 3 (ซินแสนุ้ย ธ.ค. 2026) — ประโยคประกอบตามกฎใน ylc/wealth.ts
+  // 8 bullets: [การลงทุน] [โชคลาภ] [ธุรกิจ] [ลูกค้า] [การใช้จ่าย] [เงินเก็บรั่วไหล] [เรื่องเงินที่ควรระวัง] [ข้อเสนอแนะ]
   wealth_and_investment: [
-    [
-      { kind: "dithiTransferPrioritized", group: "dithi_transfer" },
-      { kind: "dithiTransferPrioritized", group: "dithi_transfer_invest" },
-      { kind: "dithiTransferPrioritized", group: "dithi_transfer_spend" },
-      { kind: "fortune", group: "fortune_dithi", role: "dithi" },
-      { kind: "fortune", group: "fortune_business", role: "business" },
-      { kind: "fortune", group: "fortune_month", role: "month" },
-      { kind: "state", group: "shengxiang", pillar: "day" },
-    ],
-    // ธุรกิจที่เหมาะ = เชี่ยงแซหลักเดือน (business_state)
-    [{ kind: "state", group: "business_state", pillar: "month" }],
-    // ลูกค้าเป็นแบบไหน = เชี่ยงแซหลักปี (customer_state)
-    [{ kind: "state", group: "customer_state", pillar: "year" }],
-    // ลักษณะการใช้จ่าย = เชี่ยงแซของเสาที่ธาตุถ่ายเท (食傷) ของดิถีปรากฏ (spending_state)
-    [{ kind: "elementRoleState", group: "spending_state", role: "output" }],
-    [{ kind: "phua" }],
-    // ข้อเสนอแนะ = เนื้อ fix ทุกคน (3.ข้อเสนอแนะโชคลาภ.docx) + คำแนะนำรายธาตุ
-    [
-      { kind: "fixed", group: "wealth_advice_fixed" },
-      { kind: "elementAdvice", table: "wealth" },
-    ],
+    [{ kind: "ylcWealth", section: "invest" }],
+    [{ kind: "ylcWealth", section: "fortune" }],
+    [{ kind: "ylcWealth", section: "business" }],
+    [{ kind: "ylcWealth", section: "customers" }],
+    [{ kind: "ylcWealth", section: "spending" }],
+    [{ kind: "ylcWealth", section: "leaks" }],
+    [{ kind: "ylcWealth", section: "hits" }],
+    [{ kind: "ylcWealth", section: "advice" }],
   ],
-  // 5 bullets: [ธาตุส่งเสริม] [คู่ธาตุ] [ธาตุถ่ายเท/บริวาร] [ธาตุโชคลาภ/ลูกค้า] [หุ้นส่วน]
-  // ข้อ 3-4: หาเสาที่ธาตุถ่ายเท(食傷)/ธาตุโชคลาภ(財) นั่งอยู่ แล้วอ่านเชี่ยงแซเสานั้น (reuse shengxiang)
+  // Your Life Code บทที่ 4–15 — แต่ละกล่องคือ 1 ฟังก์ชันใน ylc/sections.ts
   benefactor: [
-    // ผู้อุปถัมภ์ (印) = หาเสาที่ธาตุส่งเสริมดิถีนั่งอยู่ แล้วอ่านเชี่ยงแซเสานั้น (印 ไม่ได้อยู่เสาเดือนเสมอ)
-    // ใช้กลุ่มเฉพาะบท4 (benefactor_*) แยกจาก shengxiang กลาง — ซินแสแก้คำเฉพาะบทนี้ได้
-    [{ kind: "elementRoleState", group: "benefactor_resource", role: "resource" }],
-    [{ kind: "branchPairs", group: "combine_branch" }],
-    [{ kind: "elementRoleState", group: "benefactor_output", role: "output" }],
-    // ลูกค้า (財): 12 เชี่ยงแซ (benefactor_wealth) + ลูกค้า 60 กะจื่อ (customer_60) เพิ่มต่อ
-    [
-      { kind: "elementRoleState", group: "benefactor_wealth", role: "wealth" },
-      { kind: "elementRoleGanzhi", group: "customer_60", role: "wealth" },
-    ],
-    // หุ้นส่วน (比 = ธาตุเดียวกับดิถี): หุ้นส่วน 60 กะจื่อ (partner_60)
-    [{ kind: "elementRoleGanzhi", group: "partner_60", role: "peer" }],
+    [{ kind: "ylcSection", section: "patron.people" }],
+    [{ kind: "ylcSection", section: "patron.advice" }],
   ],
-  // 4 bullets: [พรสวรรค์: ถ่ายเทราศีบน] [พรแสวง: ถ่ายเทราศีล่าง] [พรในราศีแฝง] [ข้อเสนอแนะ]
   talent: [
-    [
-      { kind: "dithiTransfer", group: "dithi_transfer", scope: "stems" },
-      { kind: "state", group: "shengxiang", pillar: "day" },
-    ],
-    [
-      { kind: "dithiTransfer", group: "dithi_transfer", scope: "branches" },
-      { kind: "trinity" },
-    ],
-    // พรในราศีแฝง — ดิถีถ่ายเทไปยังราศีแฝง(藏干)ของหลักยาม (reuse dithi_transfer) · interpretive
-    [{ kind: "hiddenTransfer", group: "dithi_transfer" }],
-    // ข้อเสนอแนะ = เนื้อ fix ทุกคน (5.ข้อเสนอแนะพรสวรรค์.docx) + คำแนะนำรายธาตุ
-    [
-      { kind: "fixed", group: "talent_advice_fixed" },
-      { kind: "elementAdvice", table: "talent" },
-    ],
+    [{ kind: "ylcSection", section: "talent.main" }],
+    [{ kind: "ylcSection", section: "talent.hidden" }],
+    [{ kind: "ylcSection", section: "talent.advice" }],
   ],
-  // 6 bullets: [หลักปี] [หลักเดือน] [พ่อ] [แม่] [สิ่งพึงระวัง] [ข้อเสนอแนะ]
   family: [
-    // เชี่ยงแซ "โทนครอบครัว" (family_state static) — ไม่ใช้ shengxiang กลางที่นิยามตามวัฏจักรพลัง
-    // (แป่=เจ็บป่วย ฯลฯ) เพราะซินแสอ่านบทนี้เป็นลักษณะความสัมพันธ์/การฟูมฟัก (GT 3 ดวง)
-    [{ kind: "familyState", pillar: "year" }],
-    [{ kind: "familyState", pillar: "month" }],
-    // พ่อ = เชี่ยงแซราศีบนหลักเดือน · แม่ = เชี่ยงแซราศีล่างหลักเดือน
-    [{ kind: "familyState", pillar: "month", tier: "upper" }],
-    [{ kind: "familyState", pillar: "month", tier: "lower" }],
-    [{ kind: "branchPairs", group: "harm_heng" }],
-    // ข้อเสนอแนะ = เนื้อ fix ทุกคน (6.ข้อเสนอแนะครอบครัว.docx) + พัฒนานิสัยตามธาตุปรับดวง
-    [
-      { kind: "fixed", group: "family_advice_fixed" },
-      { kind: "merit", group: "develop_by_element" },
-    ],
+    [{ kind: "ylcSection", section: "family.grandparents" }],
+    [{ kind: "ylcSection", section: "family.home" }],
+    [{ kind: "ylcSection", section: "family.father" }],
+    [{ kind: "ylcSection", section: "family.mother" }],
+    [{ kind: "ylcSection", section: "family.caution" }],
+    [{ kind: "ylcSection", section: "family.advice" }],
   ],
-  // 5 bullets: [ชีวิตคู่พื้นดวง] [ลักษณะคู่ครอง] [มีคู่เหมาะไหม มาเมื่อไร] [สิ่งที่ควรระวัง] [ข้อเสนอแนะ]
   love_partner: [
-    // ลักษณะชีวิตคู่ = 60 box ตามกะจื่อหลักวัน (ราศีบน-ล่าง) + ความรู้คู่ครอง 60 (กล่องใหม่ ซินแสเติมในแอดมิน) + ภาคีราศีล่าง
-    [
-      { kind: "ganzhiOf", group: "love_base_60", pillar: "day" },
-      { kind: "ganzhiOf", group: "spouse_knowledge_60", pillar: "day" },
-      { kind: "branchPairs", group: "combine_branch" },
-    ],
-    [{ kind: "spouseStar", group: "shengxiang" }],
-    [{ kind: "loveChance", group: "love_chance" }, { kind: "loveTiming" }],
-    [{ kind: "branchPairs", group: "clash" }, { kind: "branchPairs", group: "harm_hai" }],
-    // ข้อเสนอแนะ = เนื้อ fix ทุกคน (7.ข้อเสนอแนะคู่ครอง.docx) + พัฒนานิสัยตามธาตุปรับดวง
-    [
-      { kind: "fixed", group: "love_advice_fixed" },
-      { kind: "merit", group: "develop_by_element" },
-    ],
+    [{ kind: "ylcSection", section: "love.marriage" }],
+    [{ kind: "ylcSection", section: "love.spouse" }],
+    [{ kind: "ylcSection", section: "love.timing" }],
+    [{ kind: "ylcSection", section: "love.caution" }],
+    [{ kind: "ylcSection", section: "love.advice" }],
   ],
-  // 4 bullets: [มิตรแท้] [ระวัง/ข้อเสนอ-มิตร] [ศัตรู] [ระวัง/ข้อเสนอ-ศัตรู]
-  // มิตรแท้ = ภาคีราศีล่าง + เชี่ยงแซเสาปี(ผู้ใหญ่หนุน) · ศัตรู = ไห่/เฮ้ง/ซำเฮ้ง + ผั่วไฉ่โข่ว · interpretive
   friends_foes: [
-    // มิตรแท้/ผู้ใหญ่หนุน = เสาปี (เชี่ยงแซดี) ตามหลักซินแส — ไม่ใช่เสาวัน
-    // + ตารางเฉลยมิตรแท้ (friend_true) ดิถี→ธาตุเดียวกันรายเสา · เงื่อนไขธาตุ ≥3 → มิตรแย่งผลประโยชน์
-    [
-      { kind: "branchPairs", group: "combine_branch" },
-      { kind: "state", group: "shengxiang", pillar: "year" },
-      { kind: "friendTrue", group: "friend_true" },
-    ],
-    [],
-    [
-      { kind: "branchPairs", group: "harm_hai" },
-      { kind: "branchPairs", group: "harm_heng" },
-      { kind: "samHeng" },
-      { kind: "phua" },
-    ],
-    [],
+    [{ kind: "ylcSection", section: "friends.true" }],
+    [{ kind: "ylcSection", section: "friends.caution" }],
+    [{ kind: "ylcSection", section: "friends.enemies" }],
+    [{ kind: "ylcSection", section: "friends.enemyCaution" }],
   ],
-  // 3 bullets: [ลักษณะหุ้นส่วน หลักวันราศีล่าง] [มีส่วนหา/รักษา/ยักยอกทรัพย์] [ควรมี/ไม่มี]
   partnership: [
-    [{ kind: "state", group: "shengxiang", pillar: "day" }],
-    [{ kind: "phua" }],
-    [],
+    [{ kind: "ylcSection", section: "partner.who" }],
+    [{ kind: "ylcSection", section: "partner.money" }],
+    [{ kind: "ylcSection", section: "partner.advice" }],
   ],
-  // 3 bullets: [ลักษณะบริวารตามพื้นดวง (เสายาม)] [มีส่วนหา/รักษา/ยักยอกทรัพย์ (ผั่วไฉ่โข่ว)] [ควรมี/ไม่มี]
-  // ข้อ 1: เสายามเชี่ยงแซ (มีอยู่) + 60 กะจื่อเสายาม (subordinate_60 รอซินแสเติม ตามที่ซินแสสั่ง matching)
   subordinates: [
-    [{ kind: "state", group: "subordinate_state", pillar: "hour" }, { kind: "ganzhiOf", group: "subordinate_60", pillar: "hour" }],
-    [{ kind: "phua" }],
-    [],
+    [{ kind: "ylcSection", section: "helper.who" }],
+    [{ kind: "ylcSection", section: "helper.money" }],
+    [{ kind: "ylcSection", section: "helper.advice" }],
   ],
-  // 2 bullets: [วิธี/ทักษะได้โชคลาภ = สไตล์เรียน+วุฒิ+ดิถี→ถ่ายเท→เชี่ยงแซดี] [เรียนตามอาชีพถูกดวง (คลัง 5 ธาตุ)]
-  // (2026-08-05 ซินแสสั่งยุบกล่อง "อ้างอิงบล็อค ดิถี → ถ่ายเท → ได้เชี่ยงแซดี" รวมกับกล่องแรก — ชื่อหัวข้อซ้ำกัน)
   education: [
-    [
-      { kind: "state", group: "study_style", pillar: "day" },
-      { kind: "state", group: "edu_level", pillar: "day" },
-      { kind: "dithiTransfer", group: "dithi_transfer" },
-      { kind: "dithiTransfer", group: "dithi_transfer_study" },
-    ],
-    [
-      { kind: "career", role: "do", order: 1, group: "study_by_element" },
-      { kind: "career", role: "do", order: 2, group: "study_by_element" },
-    ],
+    [{ kind: "ylcSection", section: "study.style" }],
+    [{ kind: "ylcSection", section: "study.subjects" }],
   ],
-  // 2 bullets: [วัยจรแต่ละช่วง] [ช่วงดี/ช่วงระวัง]
   turning_points: [
-    [{ kind: "daYun" }],
-    // ช่วงดี/ระวัง = ช่วงวัย ⭐⭐⭐⭐⭐ / ⭐ (ระบบดาวใหม่ ซินแสส่ง 2026-07-25)
-    // + ปีจรปัจจุบัน/รายปีย่อ 10 ปี/ปีชง-ให้ร้ายกับหลักวัน (เกรดตามระบบ PDF ซินแส)
-    [{ kind: "luckStars", group: "luck_stars" }, { kind: "annualYears" }],
+    [{ kind: "ylcSection", section: "life.periods" }],
+    [{ kind: "ylcSection", section: "life.summary" }],
   ],
-  // 3 bullets: [โรคจาก เจ๊า/ผั่ว/ซำเฮ้ง/จื่อเฮ้ง] [โรคจากธาตุมาก/น้อย] [ข้อเสนอแนะดูแล]
   health: [
-    [
-      { kind: "branchPairs", group: "clash" },
-      { kind: "selfPunish" },
-      { kind: "samHeng" },
-      { kind: "branchPairs", group: "harm_hai" },
-      { kind: "healthZoah", group: "health_zoah" },
-      { kind: "healthZoah", group: "health_phua" },
-    ],
-    [{ kind: "healthElement", group: "health_by_element" }],
-    // ข้อเสนอแนะ = เนื้อ fix ทุกคน (13.ข้อเสนอแนะ.docx) + คำแนะนำรายธาตุ
-    [
-      { kind: "fixed", group: "health_advice_fixed" },
-      { kind: "elementAdvice", table: "health" },
-    ],
+    [{ kind: "ylcSection", section: "health.spots" }],
+    [{ kind: "ylcSection", section: "health.elements" }],
+    [{ kind: "ylcSection", section: "health.advice" }],
   ],
-  // 9 bullets: [บทนำ fix] [สี+ทิศ] [เสื้อผ้า] [เครื่องประดับ] [กระเป๋าเงิน] [รถ] [สัตว์มงคล] [ทิศ] [ข้อเสนอแนะ]
-  // ทุกช่อง (ยกเว้นบทนำ/ข้อเสนอแนะ) = ตามธาตุที่ดวงต้องการ × หมวด (auspicious_by_element รอซินแสเติม)
   colors_directions: [
-    [{ kind: "fixed", group: "colors_intro" }],
-    [{ kind: "elementCategory", group: "auspicious_by_element", category: "สี" }],
-    [{ kind: "elementCategory", group: "auspicious_by_element", category: "เสื้อผ้า" }],
-    [{ kind: "elementCategory", group: "auspicious_by_element", category: "เครื่องประดับ" }],
-    [{ kind: "elementCategory", group: "auspicious_by_element", category: "กระเป๋าเงิน" }],
-    [{ kind: "elementCategory", group: "auspicious_by_element", category: "รถ" }],
-    [{ kind: "luckyAnimal" }],
-    [{ kind: "elementCategory", group: "auspicious_by_element", category: "ทิศ" }],
-    [],
+    [{ kind: "ylcSection", section: "colors.colors" }],
+    [{ kind: "ylcSection", section: "colors.clothes" }],
+    [{ kind: "ylcSection", section: "colors.jewelry" }],
+    [{ kind: "ylcSection", section: "colors.wallet" }],
+    [{ kind: "ylcSection", section: "colors.car" }],
+    [{ kind: "ylcSection", section: "colors.animals" }],
+    [{ kind: "ylcSection", section: "colors.directions" }],
+    [{ kind: "ylcSection", section: "colors.advice" }],
   ],
-  // 5 bullets: [องค์เทพคุ้มครอง] [ขอพรงาน] [ขอพรโชคลาภ] [ทำบุญเสริมดวง] [ข้อเสนอแนะ]
-  // องค์เทพ 3 บทแรก = องค์เทพราย 26 ราศี (deity_by_rasi) เลือกตามราศีที่ถือธาตุที่ต้องใช้+เชี่ยงแซดี · ทำบุญ = ตารางทำบุญ 5 ธาตุ
   guardian_deities: [
-    [{ kind: "deityRasi", group: "deity_by_rasi", role: "protect" }],
-    [{ kind: "deityRasi", group: "deity_by_rasi", role: "career" }],
-    [{ kind: "deityRasi", group: "deity_by_rasi", role: "wealth" }],
-    [{ kind: "merit", group: "merit_by_element" }],
-    [{ kind: "dayElement", group: "sila_by_element" }],
+    [{ kind: "ylcSection", section: "deity.protect" }],
+    [{ kind: "ylcSection", section: "deity.work" }],
+    [{ kind: "ylcSection", section: "deity.wealth" }],
+    [{ kind: "ylcSection", section: "deity.merit" }],
+    [{ kind: "ylcSection", section: "deity.precepts" }],
   ],
 };
 
@@ -324,16 +228,22 @@ export const CHAPTER_BULLET_RESOLVERS: Record<string, Resolver[][]> = {
  * บทนำรายบทที่ซินแสเขียนไว้ (fix ทุกคน) → กลุ่ม NewData ที่เก็บบทนำของบทนั้น
  * ใช้แทนข้อความกล่อง "ภาพรวม" (ที่เดิมมาจาก outline.intro 1 ประโยคย่อ)
  * บทที่ไม่อยู่ในนี้ (หรือกลุ่มยังไม่มีเนื้อ) = ใช้ outline.intro เหมือนเดิม
- * (บท 14 บทนำสีมงคลไม่อยู่ในนี้ เพราะซินแสกำหนดให้เป็นหัวข้อย่อยข้อแรกของบท)
  */
 export const CHAPTER_INTRO_GROUP: Record<string, string> = {
-  benefactor: "benefactor_intro",
-  talent: "talent_intro",
-  family: "family_intro",
-  love_partner: "love_intro",
-  partnership: "partnership_intro",
-  turning_points: "turning_points_intro",
-  health: "health_intro",
+  career_potential: "ylc_career_intro",
+  wealth_and_investment: "ylc_wealth_intro",
+  benefactor: "ylc_benefactor_intro",
+  talent: "ylc_talent_intro",
+  family: "ylc_family_intro",
+  love_partner: "ylc_love_partner_intro",
+  friends_foes: "ylc_friends_foes_intro",
+  partnership: "ylc_partnership_intro",
+  subordinates: "ylc_subordinates_intro",
+  education: "ylc_education_intro",
+  turning_points: "ylc_turning_points_intro",
+  health: "ylc_health_intro",
+  colors_directions: "ylc_colors_directions_intro",
+  guardian_deities: "ylc_guardian_deities_intro",
 };
 
 /** ข้อความกล่อง "ภาพรวม" ของบท — บทนำจาก NewData ถ้ามี ไม่มีก็ย่อจาก outline */
@@ -411,6 +321,20 @@ function resolveOne(r: Resolver, facts: ChartFacts, map: NewdataMap): NewdataBlo
       return matchLuckyAnimal(facts);
     case "elementNisai":
       return matchElementNisai(facts);
+    case "ylcMonthPair":
+      return matchYlcMonthPair(map, facts);
+    case "ylcElementStory":
+      return matchYlcElementStory(map, facts);
+    case "ylcStars":
+      return matchYlcStars(facts);
+    case "ylcCautions":
+      return matchYlcCautions(facts);
+    case "ylcAdvice":
+      return matchYlcAdvice(facts);
+    case "ylcWealth":
+      return matchYlcWealth(facts, r.section);
+    case "ylcSection":
+      return matchYlcSection(facts, r.section);
     case "elementAdvice":
       return matchElementAdvice(facts, r.table);
     case "familyState":
@@ -430,7 +354,8 @@ function resolveOne(r: Resolver, facts: ChartFacts, map: NewdataMap): NewdataBlo
 
 /** จัดรูป block เป็นย่อหน้า markdown: **ป้าย** เนื้อ (ไม่ใส่บริบทห้อยท้าย — ซินแสไม่ต้องมาลบเอง) */
 function blockToParagraph(b: NewdataBlock): string {
-  const head = b.label ? `**${b.label}** ` : "";
+  // เนื้อที่ขึ้นต้นด้วยรายการ (* …) ต้องขึ้นบรรทัดใหม่ ไม่งั้นข้อแรกติดกับหัว
+  const head = b.label ? `**${b.label}**${b.text?.startsWith("* ") ? "\n" : " "}` : "";
   return `${head}${b.text}`.trim();
 }
 
@@ -487,6 +412,16 @@ export function resolveChapterBoxes(
   });
 
   return { chapterId, defined, hasContent, boxes };
+}
+
+/**
+ * กล่องที่ส่งให้ผู้อ่าน: ภาพรวมนำหน้า + ตัดกล่องที่ดวงนี้ไม่มีข้อมูลทิ้ง (กติกาของ Your Life Code)
+ * บทที่ยังไม่มีเนื้อเลยคงกล่องว่างไว้ให้กรอกเอง
+ */
+export function readerBoxes(chapterId: string, resolved: ResolvedChapterBoxes, map: NewdataMap): ChapterBox[] {
+  const intro = resolveChapterIntro(chapterId, map);
+  const boxes = resolved.hasContent ? resolved.boxes.filter((b) => b.body.trim()) : resolved.boxes;
+  return [...(intro ? [{ title: "ภาพรวม", body: intro }] : []), ...boxes];
 }
 
 /** cell ต้นทางใน bazi_newdata ที่ประกอบเป็น body ของกล่อง (ว่าง = คำนวณล้วน/ไม่มี cell ในคลัง) */

@@ -12,7 +12,6 @@
  * pure function — ไม่แตะ DB/LLM
  */
 import {
-  doElementsTh,
   elementThOfStem,
   type CareerBand,
   type ElementTh as CareerElementTh,
@@ -234,7 +233,9 @@ export type ChartDestinyInput = {
   dayStem: string;
   /** ราศีบนหลักเดือน ฮั่นจื้อ */
   monthStem: string;
-  /** กำลังดิถี 3 band (จาก seasonalCareerBand — ปรับเกิดถูกฤดูแล้ว) */
+  /** ธาตุที่ควรทำ เรียงอันดับ (จาก careerElementsTh) */
+  doElements: CareerElementTh[];
+  /** กำลังดิถี 3 band (จาก chartCareerBand) */
   band: CareerBand;
   /** ปีเกิด (พ.ศ./ค.ศ. ได้ทั้งคู่) — ใช้หานักษัตร + hash */
   birthYear: number;
@@ -242,7 +243,7 @@ export type ChartDestinyInput = {
 };
 
 export type ChartDestiny = WhatIfDestiny & {
-  /** ธาตุที่ควรทำ เรียงลำดับจากตาราง B — [0] คือธาตุของ destinedCareer */
+  /** ธาตุที่ควรทำ เรียงอันดับ — [0] คือธาตุของ destinedCareer */
   doElements: CareerElementTh[];
   /** ธาตุดิถี (ตัวตน) — ต่างจาก element ซึ่งเป็นธาตุอาชีพที่ควรทำ */
   dayElement: CareerElementTh;
@@ -250,7 +251,7 @@ export type ChartDestiny = WhatIfDestiny & {
 };
 
 /**
- * คำนวณอาชีพฟ้าลิขิตจากดวงจริง: ตาราง B (ดิถี×กำลัง×ธาตุเดือน) → ธาตุที่ควรทำอันดับ 1
+ * คำนวณอาชีพฟ้าลิขิตจากดวงจริง: ธาตุที่ควรทำอันดับ 1 (Your Life Code บทที่ 2)
  * → หยิบอาชีพจาก pool ของธาตุนั้น (ขั้วตามดิถี) · คืน null ถ้าก้านไม่รู้จัก (ให้ caller fallback)
  */
 export function computeDestinyFromChart(input: ChartDestinyInput): ChartDestiny | null {
@@ -258,7 +259,7 @@ export function computeDestinyFromChart(input: ChartDestinyInput): ChartDestiny 
   const monthElement = elementThOfStem(input.monthStem);
   if (!dayElement || !monthElement) return null;
 
-  const doElements = doElementsTh(dayElement, input.band, monthElement);
+  const { doElements } = input;
   const destinedElement = doElements[0] ?? dayElement;
   const polarity: WhatIfPolarity = YANG_STEMS.has(input.dayStem.normalize("NFC")) ? "หยาง" : "ยิน";
 

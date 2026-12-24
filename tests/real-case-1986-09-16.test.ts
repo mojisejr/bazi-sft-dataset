@@ -28,14 +28,14 @@ describe("Real-world case: 16 Sep 1986, 14:23, female (gptCase ประภา�
     expect(result.strengthScore).toBeLessThanOrEqual(3.75);
   });
 
-  test("身財両停: leverages 財(ไฟ)+印(ทอง) — career/colors/deities follow", async () => {
+  test("身財両停: leverages 財(ไฟ)+印(ทอง) — colors/deities follow", async () => {
     const repository = createTestKnowledgeRepository();
     const result = await calculateBaziChart(RawInputSchema.parse(BIRTH_INPUT), repository);
     const raw = RawInputSchema.parse(BIRTH_INPUT);
 
-    // อาชีพ: leverage 財 → ขึ้นด้วยอาชีพธาตุไฟ + ทอง (ไม่ใช่ ทอง+น้ำ แบบ 財多身弱)
+    // อาชีพ: กฎบทที่ 2 ชุดใหม่ (ซินแสนุ้ย ธ.ค. 2026) = ทองอย่างเดียว · เลี่ยงดิน/ไฟ (เอกสารเดิม: ไฟ+ทอง)
     const career = buildTopicHumanReading(result, "career_potential", raw)!;
-    expect(career).toContain("อาชีพธาตุไฟ");
+    expect(career).not.toContain("อาชีพธาตุไฟ (useful god)");
     expect(career).toContain("อาชีพธาตุทอง");
     expect(career).not.toContain("อาชีพธาตุน้ำ");
 

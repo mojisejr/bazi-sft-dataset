@@ -34,10 +34,10 @@ describe("your life code — 6 charts day master matches the reference docs", ()
     expect(`${result.fourPillars.hour.stem}${result.fourPillars.hour.branch}`).toBe(chart.pillars.hour);
   });
 
-  // useful god (อาชีพ) ต้องมีชุดธาตุตรงเอกสาร (ตรวจแบบ set ไม่ผูกลำดับ)
+  // ธาตุอาชีพที่ควรทำ ตามกฎบทที่ 2 ชุดใหม่ (ซินแสนุ้ย ธ.ค. 2026) — ตรวจแบบ set ไม่ผูกลำดับ
   const USEFUL = [
     { label: "กัญญารัตน์ 甲 อ่อน → ไม้+น้ำ", d: "2002-12-02", t: "11:30", g: "female" as const, want: ["ไม้", "น้ำ"] },
-    { label: "สิริกัญญา 壬 แข็งมาก → ไม้+ไฟ", d: "1980-06-28", t: "18:00", g: "female" as const, want: ["ไม้", "ไฟ"] },
+    { label: "สิริกัญญา 壬 สมดุล → น้ำ+ไฟ (เอกสารเดิม: แข็งมาก ไม้+ไฟ)", d: "1980-06-28", t: "18:00", g: "female" as const, want: ["น้ำ", "ไฟ"] },
     { label: "เจ้าชะตา B 庚 อ่อน → ดิน+ทอง", d: "1999-06-17", t: "15:25", g: "female" as const, want: ["ดิน", "ทอง"] },
   ] as const;
 

@@ -10,6 +10,7 @@ import { COLOR_BY_ELEMENT, MU_LOCATIONS, type MuLocation } from "@/lib/bazi/cons
 import { annualGanzhi } from "@/lib/bazi/annual-ganzhi";
 import { buildAlmanacDay } from "@/lib/bazi/almanac/almanac-engine";
 import { resolveChapterBoxes } from "@/lib/bazi/chapter-newdata-map";
+import { cautionHighlights } from "@/lib/bazi/ylc/cautions";
 import { buildLifePath, QI_STAGE } from "@/lib/bazi/life-path";
 import { buildManVsDayMonth, type ManPillars } from "@/lib/bazi/manvsday";
 import { applyMatchingOverrides } from "@/lib/bazi/matching-overlay";
@@ -184,10 +185,10 @@ export async function buildPlanner(input: PlannerInput): Promise<PlannerData> {
   const habit =
     [bodyText(foundation, "ราศีบน"), bodyText(foundation, "จากราศีล่าง")].filter(Boolean).join("\n\n") ||
     bodyText(foundation, "นิสัย");
-  const cautions = [...foundation, ...loveBoxes]
-    .filter((b) => hasBody(b) && b.title?.includes("ระวัง"))
-    .map((b) => b.body!.trim())
-    .slice(0, 3);
+  const cautions = [
+    ...cautionHighlights(bodyText(foundation, "ระวัง") ?? ""),
+    ...loveBoxes.filter((b) => hasBody(b) && b.title?.includes("ระวัง")).map((b) => b.body!.trim()),
+  ].slice(0, 3);
 
   const fav = favorableElements(facts);
   const careerBlock = matchCareer(map, facts, "do", 1)[0] ?? null;

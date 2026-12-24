@@ -55,6 +55,7 @@ describe("what-if destiny from full chart (ตาราง B NewData)", () => {
       dayStem: "戊",
       monthStem: "甲",
       band: "balanced",
+      doElements: ["ไฟ", "ดิน", "น้ำ"],
       birthYear: 2531,
       currentJob: "พนักงานบัญชี",
     });
@@ -72,6 +73,7 @@ describe("what-if destiny from full chart (ตาราง B NewData)", () => {
       dayStem: "辛",
       monthStem: "丙",
       band: "weak",
+      doElements: ["ทอง"],
       birthYear: 1995,
       currentJob: "ครู",
     });
@@ -85,6 +87,7 @@ describe("what-if destiny from full chart (ตาราง B NewData)", () => {
         dayStem: "X",
         monthStem: "甲",
         band: "balanced",
+        doElements: ["ไฟ"],
         birthYear: 1990,
         currentJob: "ครู",
       }),
@@ -96,6 +99,7 @@ describe("what-if destiny from full chart (ตาราง B NewData)", () => {
       dayStem: "丙",
       monthStem: "壬",
       band: "veryStrong" as const,
+      doElements: ["ดิน" as const],
       birthYear: 2528,
       currentJob: "วิศวกร",
     };
