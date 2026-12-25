@@ -35,6 +35,9 @@
 .bd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .bd-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 100px; font-size: 12px; background: var(--bd-chip); color: var(--bd-muted); }
 .bd-chip.mock { background: rgba(245,166,35,.16); color: var(--bd-warn); font-weight: 600; }
+.bd-chips { align-items: center; }
+a.bd-chip-link { min-height: 44px; padding-inline: 16px; font-weight: 600; color: var(--bd-ink); text-decoration: none; border: 1px solid var(--bd-line); }
+a.bd-chip-link:focus-visible { outline: 2px solid var(--bd-teal); outline-offset: 2px; }
 .bd-chip .dot { width: 6px; height: 6px; border-radius: 3px; background: var(--bd-teal); }
 
 .bd-hero { background: var(--bd-dark); color: var(--bd-dark-ink); border-radius: 24px; padding: clamp(20px, 3vw, 28px); display: grid; gap: 10px; position: relative; overflow: hidden; }
