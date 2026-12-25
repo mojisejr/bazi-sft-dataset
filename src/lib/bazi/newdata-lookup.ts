@@ -128,6 +128,14 @@ export function cjkChars(s: string): string[] {
 // ── adapter: CalculatedStateValue → ChartFacts ──────────────────────────────
 const PILLAR_POSITIONS: PillarPosition[] = ["year", "month", "day", "hour"];
 
+/** แชทส่งเพศเป็นคำไทย (ชาย/หญิง) ส่วนหน้าเว็บส่ง male/female — คลังคำอ่านใช้แบบหลัง */
+function genderId(gender?: string): string | undefined {
+  const g = gender?.trim().toLowerCase();
+  if (!g) return undefined;
+  if (/^(female|f|woman)$|หญิง/.test(g)) return "female";
+  return /^(male|m|man)$|ชาย/.test(g) ? "male" : g;
+}
+
 export function extractChartFacts(
   state: CalculatedStateValue,
   gender?: string,
@@ -174,7 +182,7 @@ export function extractChartFacts(
   return {
     dayMaster: state.dayMaster.normalize("NFC"),
     strengthScore: state.strengthScore,
-    gender,
+    gender: genderId(gender),
     birthYear,
     pillars,
     daYun,

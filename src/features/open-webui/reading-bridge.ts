@@ -5,7 +5,9 @@
 // Phase 2 — DUAL SEAM:
 //   • Natal chapters (นิสัย/การเงิน/ความรัก/สี/ฯลฯ, asked with no time or same-day framing)
 //       → /api/reading/newdata-reading  (DB "newdata" 15 chapters — natal-strong, friend's preferred source)
-//   • Time / period questions (ปีนี้/ปีหน้า/อีก N ปี/ช่วงวัย, or the turning_points chapter itself)
+//   • Questions about ปี 2570 or its months → MuMate Planner 2570 (lib/bazi/planner2570), computed in-process
+//   • Life-period questions with no specific year → Your Life Code บท 12 (lib/bazi/ylc/lifetime)
+//   • Other time questions (ปีนี้ก่อน 2570/อีก N ปี)
 //       → /api/reading/topic?topicId=turning_points  (topic-knowledge time engine: liuNian forecast + ปีชง + วัยจร)
 //
 // Each seam degrades gracefully: an empty newdata chapter falls back to the deterministic topic
@@ -19,6 +21,12 @@ import { buildAlmanacDay } from "@/lib/bazi/almanac/almanac-engine";
 import { type LuckyHour } from "@/lib/bazi/almanac/types";
 import { getGeminiApiKey } from "@/lib/env";
 import { CLIENT_SECRET_HEADER } from "@/lib/mumate-client";
+import { extractChartFacts } from "@/lib/bazi/newdata-lookup";
+import { asksPlannerWorship, bangkokDate, plannerAsk, plannerChatText, plannerWorshipText, type PlannerAsk } from "@/lib/bazi/planner2570/chat";
+import { PLANNER_MONTHS, PLANNER_YEAR } from "@/lib/bazi/planner2570/reading";
+import { lifetimeChatText, periodTextOfYear } from "@/lib/bazi/ylc/lifetime";
+import type { YlcInput } from "@/lib/bazi/ylc/relations";
+import { toYlcInput } from "@/lib/bazi/ylc/sections";
 
 type Intent = OpenWebUiIntentClassification["intent"];
 
@@ -132,10 +140,28 @@ const DECISION_TIMING_RE =
 // Sub-year timeframes the triage flags → ต้องการวันจริง (ปฏิทินส่วนตัวมีอยู่แล้ว).
 const SUB_YEAR_TF: ReadonlySet<TriageTimeframe> = new Set<TriageTimeframe>(["today", "tomorrow", "this_month"]);
 
+// ถามภาพทั้งชีวิต/ช่วงอายุ — ตอบด้วยบท 12 ไม่ใช่วันในเดือนนี้
+const LIFE_SPAN_RE = /ช่วงวัย|วัยไหน|ชีวิต.{0,6}ช่วงไหน|ช่วงไหน.{0,8}ชีวิต|วัยจร|ช่วงอายุ|ช่วงชีวิต|ตลอดชีวิต|ทั้งชีวิต|อายุ\s*(เท่าไหร่|เท่าไร|กี่)|กี่ปีข้างหน้า|บั้นปลาย|เกษียณ|ตอนแก่/;
+// ถามเจาะจงถึงวัน/เวลา (แค่ "ควร…" ยังไม่นับ)
+const PRECISE_DAY_RE = /เมื่อไหร่|เมื่อไร|ตอนไหน|ช่วงไหน|กี่โมง|เวลาไหน|ยามไหน/;
+
 export function needsPersonalDayCalendar(
   message?: string | null,
   timeframe?: TriageTimeframe | null,
+  now: Date = new Date(),
 ): boolean {
+  const ask = plannerAsk(message, timeframe, now);
+  if (ask?.kind === "year") {
+    return false; // ทั้งปีตอบเป็นรายเดือนจาก Planner — ปฏิทินมีแค่เดือนนี้กับเดือนหน้า
+  }
+  if (ask) {
+    return isGoodDayQuestion(message) || PRECISE_DAY_RE.test(message ?? "") || timeframe === "this_month";
+  }
+  // "ช่วงนี้ควรทำอะไรดี" / "ชีวิตช่วงไหนดี" = ช่วงวัย ไม่ใช่วันในเดือน ถ้าไม่ได้ถามถึงวันจริง ๆ
+  const lifeSpan = timeframe === "period" || LIFE_SPAN_RE.test(message ?? "");
+  if (lifeSpan && !/วันไหน|วันดี|ฤกษ์|เมื่อไหร่|เมื่อไร|ตอนไหน|กี่โมง/.test(message ?? "")) {
+    return false;
+  }
   if (isGoodDayQuestion(message)) {
     return true;
   }
@@ -148,7 +174,7 @@ export function needsPersonalDayCalendar(
 // หัวข้อเสริมที่คำถามพ่วงมาบ่อย (คดีความ/ฤกษ์งานสำคัญ) — สี/ทิศ และ องค์เทพ/สิ่งที่ควรไหว้.
 // ตรวจแยกเพื่อ "ดึงผลอ่านหัวข้อนั้นมาจริง" แทนที่จะให้ LLM เดาธาตุเอง (multi-topic grounding).
 const COLORS_DIR_RE = /สี(อะไร|มงคล|เสื้อ|รถ|กระเป๋า|เสริม)?|ทิศ(ไหน|มงคล|ทาง)?|ใส่ชุด|แต่งตัว|แต่งกาย/;
-const DEITY_RE = /ไหว้|บูชา|องค์เทพ|เทพ|สิ่งศักดิ์สิทธิ์|ขอพร|สิ่งยึดเหนี่ยว|ไหว้พระ/;
+const DEITY_RE = /ไหว้|บูชา|องค์เทพ|(?<!กรุง)เทพ|สิ่งศักดิ์สิทธิ์|ขอพร|สิ่งยึดเหนี่ยว|ไหว้พระ/;
 export function isColorsDirQuestion(message?: string | null): boolean {
   return typeof message === "string" && COLORS_DIR_RE.test(message);
 }
@@ -226,14 +252,17 @@ async function fetchOneMonthTopDays(
 
 async function fetchPersonalDayCalendar(
   origin: string,
-  { rawInput }: { rawInput: RawInputValue },
+  { rawInput, askedMonths }: { rawInput: RawInputValue; askedMonths?: string[] },
 ): Promise<string> {
   const now = new Date();
   const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const months = [
+  const thisAndNext = [
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
     `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`,
   ];
+  const months = askedMonths?.length ? askedMonths : thisAndNext;
+  const monthNote = (month: string) =>
+    month === thisAndNext[0] ? " (เดือนนี้)" : month === thisAndNext[1] ? " (เดือนหน้า)" : "";
 
   const perMonth = await Promise.all(months.map((month) => fetchOneMonthTopDays(origin, rawInput, month)));
   const sections: string[] = [];
@@ -244,10 +273,7 @@ async function fetchPersonalDayCalendar(
   const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const tomorrowStr = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, "0")}-${String(tomorrowDate.getDate()).padStart(2, "0")}`;
-  const allDaysThisMonth = perMonth[0] ?? [];
-  const allDaysNextMonth = perMonth[1] ?? [];
-  const findDay = (date: string) =>
-    allDaysThisMonth.find((d) => d.date === date) ?? allDaysNextMonth.find((d) => d.date === date);
+  const findDay = (date: string) => perMonth.flat().find((d) => d.date === date);
   const renderOwnDay = (label: string, day: ManVsDayDay | undefined) => {
     if (!day || typeof day.overallPercent !== "number") return null;
     const hours = typeof day.date === "string" ? renderLuckyHours(day.date) : "";
@@ -264,7 +290,7 @@ async function fetchPersonalDayCalendar(
     const top = perMonth[i]
       .filter((d) => typeof d.overallPercent === "number")
       .sort((a, b) => (b.overallPercent as number) - (a.overallPercent as number))
-      .slice(0, i === 0 ? 5 : 3); // เดือนนี้เอา 5, เดือนหน้าเอา 3
+      .slice(0, i === 0 ? 5 : 3); // เดือนแรกเอา 5, เดือนถัดไปเอา 3
     if (!top.length) {
       continue;
     }
@@ -272,7 +298,7 @@ async function fetchPersonalDayCalendar(
       const hours = typeof d.date === "string" ? renderLuckyHours(d.date) : "";
       return `- ${d.date ?? d.dayOfMonth}${d.weekday ? ` (${d.weekday})` : ""}${d.dayGanzhi ? ` ${d.dayGanzhi}` : ""}: เหมาะ ${d.overallPercent}%${d.grade ? ` เกรด ${d.grade}` : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
     });
-    sections.push([`เดือน ${months[i]}${i === 0 ? " (เดือนนี้)" : " (เดือนหน้า)"} — วันเด่นเรียงจากคะแนนสูงสุด:`, ...lines].join("\n"));
+    sections.push([`เดือน ${months[i]}${monthNote(months[i])} — วันเด่นเรียงจากคะแนนสูงสุด:`, ...lines].join("\n"));
   }
 
   if (!sections.length) {
@@ -293,14 +319,53 @@ type NewdataChapter = {
   boxes?: unknown;
 };
 
-function renderNewdataChapter(chapter: NewdataChapter): string {
-  const boxes = Array.isArray(chapter.boxes) ? chapter.boxes : [];
+// งบตัวอักษรของหนึ่งบท (gemini-adapter ตัดท้ายผลอ่านที่เกิน 3,200) — บทที่ยาวกว่านี้ย่อทีละกล่อง
+// ให้ทุกกล่องยังอยู่ ไม่ใช่เหลือแค่กล่องแรก ๆ แล้ว "ข้อเสนอแนะ" ท้ายบทหายไป
+const CHAPTER_CHARS = 3100;
+
+function cutAt(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const stop = Math.max(head.lastIndexOf("\n"), head.lastIndexOf(" "));
+  return `${(stop > max * 0.6 ? head.slice(0, stop) : head).trimEnd()} …`;
+}
+
+/** ความยาวสูงสุดต่อกล่องที่ทำให้รวมแล้วไม่เกินงบ (กล่องสั้นได้ครบ กล่องยาวแบ่งส่วนที่เหลือเท่ากัน) */
+function boxCap(lengths: number[], budget: number): number {
+  let left = budget;
+  const sorted = [...lengths].sort((a, b) => a - b);
+  for (let i = 0; i < sorted.length; i += 1) {
+    const share = Math.floor(left / (sorted.length - i));
+    if (sorted[i]! > share) return share;
+    left -= sorted[i]!;
+  }
+  return Number.POSITIVE_INFINITY;
+}
+
+// บทที่แยกกล่องตามสิ่งของ (สี/ทิศ/องค์เทพ): กล่องที่ตรงกับคำถามขึ้นก่อน
+const BOX_WORDS = ["สี", "เสื้อ", "เครื่องประดับ", "กระเป๋า", "รถ", "สัตว์", "ทิศ", "ทำบุญ", "โชคลาภ"];
+
+function renderNewdataChapter(chapter: NewdataChapter, pick?: { message?: string | null }): string {
+  let boxes = Array.isArray(chapter.boxes) ? chapter.boxes : [];
   const lines: string[] = [];
   const title = typeof chapter.title === "string" ? chapter.title.trim() : "";
 
   if (title) {
     lines.push(title);
   }
+
+  if (pick) {
+    const titleOf = (box: unknown) => String((box as { title?: unknown } | null)?.title ?? "");
+    const asked = (box: unknown) => BOX_WORDS.some((w) => pick.message?.includes(w) && titleOf(box).includes(w));
+    const own = boxes.filter((box) => titleOf(box) !== "ภาพรวม");
+    if (own.length) boxes = [...own.filter(asked), ...own.filter((box) => !asked(box))];
+  }
+  const cap = pick
+    ? Number.POSITIVE_INFINITY
+    : boxCap(
+      boxes.map((box) => String((box as { body?: unknown } | null)?.body ?? "").trim().length),
+      CHAPTER_CHARS - boxes.length * 40,
+    );
 
   for (const box of boxes) {
     if (!box || typeof box !== "object") {
@@ -315,7 +380,8 @@ function renderNewdataChapter(chapter: NewdataChapter): string {
     if (!boxBody) {
       continue;
     }
-    lines.push(boxTitle ? `- ${boxTitle}: ${boxBody}` : `- ${boxBody}`);
+    const body = cutAt(boxBody, cap);
+    lines.push(boxTitle ? `- ${boxTitle}: ${body}` : `- ${body}`);
   }
 
   // Need at least one real content box (the title alone is not grounding).
@@ -326,7 +392,7 @@ function renderNewdataChapter(chapter: NewdataChapter): string {
 // "" when the chapter has no real content (caller then degrades to the topic seam).
 async function fetchNewdataChapterReading(
   origin: string,
-  { topicId, rawInput }: { topicId: string; rawInput: RawInputValue },
+  { topicId, rawInput, pick }: { topicId: string; rawInput: RawInputValue; pick?: { message?: string | null } },
 ): Promise<string> {
   try {
     const res = await fetch(`${origin}/api/reading/newdata-reading`, {
@@ -343,7 +409,7 @@ async function fetchNewdataChapterReading(
     if (!chapter) {
       return "";
     }
-    return renderNewdataChapter(chapter);
+    return renderNewdataChapter(chapter, pick);
   } catch {
     return "";
   }
@@ -407,6 +473,7 @@ async function groundOneTopic(
   rawInput: RawInputValue,
   calculatedState?: CalculatedStateValue | null,
   anonId?: string | null,
+  pick?: { message?: string | null },
 ): Promise<string | null> {
   const plan = resolveGroundingPlan(topicId, timeframe);
   if (!plan) {
@@ -414,7 +481,7 @@ async function groundOneTopic(
   }
 
   if (plan.seam === "newdata") {
-    const newdata = await fetchNewdataChapterReading(origin, { topicId: plan.topicId, rawInput });
+    const newdata = await fetchNewdataChapterReading(origin, { topicId: plan.topicId, rawInput, pick });
     if (newdata) {
       return newdata;
     }
@@ -426,9 +493,8 @@ async function groundOneTopic(
   return fetchTopicReading(origin, { topicId: plan.topicId, rawInput, calculatedState, anonId });
 }
 
-function trimSection(text: string, max = 800): string {
-  return text.length <= max ? text : `${text.slice(0, max).trimEnd()} …`;
-}
+const SECTION_CHARS = 1000;
+const trimSection = (text: string): string => cutAt(text, SECTION_CHARS);
 
 // Compound grounding: a question that pairs the main topic with สี/ทิศ (colors_directions) และ/หรือ
 // องค์เทพ-การไหว้ (guardian_deities) — เช่น "ขึ้นศาลชนะไหม ไหว้อะไร ใส่สีอะไร". ดึงผลอ่านของแต่ละ
@@ -437,24 +503,30 @@ async function fetchCompoundReading(
   origin: string,
   { topicId, timeframe, rawInput, calculatedState, message, anonId }: GroundArgs,
   flags: { wantCalendar: boolean; wantColors: boolean; wantDeities: boolean },
+  planner: PlannerGround | null,
 ): Promise<string | null> {
   const jobs: Array<Promise<{ head: string; body: string } | null>> = [];
+  const pick = { message };
+
+  if (planner?.worship) {
+    jobs.push(Promise.resolve({ head: "ไหว้ประจำปี (จากผลอ่าน)", body: planner.worship }));
+  }
 
   if (flags.wantCalendar) {
     jobs.push(
-      fetchPersonalDayCalendar(origin, { rawInput }).then((t) =>
+      fetchPersonalDayCalendar(origin, { rawInput, askedMonths: planner?.calendarMonths }).then((t) =>
         t ? { head: "จังหวะวัน/เวลาเฉพาะบุคคล", body: t } : null),
     );
   }
   if (flags.wantColors) {
     jobs.push(
-      groundOneTopic(origin, "colors_directions", "none", rawInput, calculatedState, anonId).then((t) =>
+      groundOneTopic(origin, "colors_directions", "none", rawInput, calculatedState, anonId, pick).then((t) =>
         t ? { head: "สีมงคล & ทิศมงคล (จากผลอ่าน)", body: trimSection(t) } : null),
     );
   }
   if (flags.wantDeities) {
     jobs.push(
-      groundOneTopic(origin, "guardian_deities", "none", rawInput, calculatedState, anonId).then((t) =>
+      groundOneTopic(origin, "guardian_deities", "none", rawInput, calculatedState, anonId, pick).then((t) =>
         t ? { head: "องค์อุปถัมภ์ / สิ่งที่ควรไหว้ (จากผลอ่าน)", body: trimSection(t) } : null),
     );
   }
@@ -469,7 +541,10 @@ async function fetchCompoundReading(
     !primary ||
     alreadyCovered.has(primary) ||
     (primary === TIME_TOPIC_ID && flags.wantCalendar);
-  if (!skipPrimary && primary) {
+  if (planner?.text) {
+    // ถามพ่วงกับปี/เดือนใน Planner (เช่น "ปีหน้าการงานเป็นไง ไหว้อะไรดี")
+    if (!skipPrimary) jobs.push(Promise.resolve({ head: "ประเด็นหลักที่ถาม (จากผลอ่าน)", body: trimSection(planner.text) }));
+  } else if (!skipPrimary && primary) {
     jobs.push(
       groundOneTopic(origin, primary, timeframe, rawInput, calculatedState, anonId).then((t) =>
         t ? { head: "ประเด็นหลักที่ถาม (จากผลอ่าน)", body: trimSection(t) } : null),
@@ -481,8 +556,49 @@ async function fetchCompoundReading(
     // ทุกหัวข้อว่าง → ตกไปทาง single-topic ปกติ
     return groundOneTopic(origin, topicId, timeframe, rawInput, calculatedState, anonId);
   }
-  void message;
   return parts.map((p) => `【${p.head}】\n${p.body}`).join("\n\n");
+}
+
+type PlannerGround = {
+  /** ผลอ่านปี/เดือนที่ถาม ("" = ถามแค่เรื่องไหว้) */
+  text: string;
+  worship: string;
+  calendarMonths?: string[];
+};
+type ChartGround = { input: YlcInput; ascendant?: string };
+
+// ผังดวงของคนถามสำหรับ Planner และบท 12 (null = ไม่มีผังดวงครบ 4 เสา → ใช้ทางเดิม)
+function chartGround(rawInput: RawInputValue, state: CalculatedStateValue | null | undefined, now: Date): ChartGround | null {
+  if (!state?.fourPillars) {
+    return null;
+  }
+  try {
+    const birthYear = Number.parseInt(rawInput.birthDate, 10) || undefined;
+    const input = toYlcInput(
+      extractChartFacts(state, rawInput.gender, birthYear),
+      Number(bangkokDate(now).slice(0, 4)),
+    );
+    return input && { input, ascendant: state.mingGong?.branch?.normalize("NFC") };
+  } catch {
+    return null;
+  }
+}
+
+function plannerGround(chart: ChartGround, ask: PlannerAsk | null, topicId: string, wantWorship: boolean): PlannerGround {
+  const { input, ascendant } = chart;
+  const parts: string[] = [];
+  if (ask) {
+    parts.push(plannerChatText(input.chart, input.strengthId, ask, topicId));
+    const period = ask.kind === "year" ? periodTextOfYear(input, PLANNER_YEAR) : "";
+    if (period) parts.push(`【ช่วงวัยที่ครองปีนั้น】\n${period}`);
+  }
+  return {
+    text: parts.join("\n\n"),
+    worship: wantWorship && ascendant && input.gender ? plannerWorshipText(input.chart, ascendant, input.gender) : "",
+    calendarMonths: ask?.kind === "months"
+      ? ask.index.map((i) => PLANNER_MONTHS[i]!.start.slice(0, 7))
+      : undefined,
+  };
 }
 
 // Grounded reading entry point. Single-topic by default; switches to multi-topic (compound) grounding
@@ -492,13 +608,30 @@ export async function fetchGroundedReading(
   args: GroundArgs,
 ): Promise<string | null> {
   const { topicId, timeframe, rawInput, calculatedState, message, anonId } = args;
-  const wantCalendar = needsPersonalDayCalendar(message, timeframe);
+  if (!isValidTopicId(topicId)) {
+    return null;
+  }
+  const now = new Date();
+  const wantCalendar = needsPersonalDayCalendar(message, timeframe, now);
   const wantColors = isColorsDirQuestion(message);
   const wantDeities = isDeityQuestion(message);
 
   // คำถามพ่วงหลายด้าน (มี สี/ทิศ หรือ องค์เทพ) → multi-topic grounding
-  if (wantColors || wantDeities) {
-    return fetchCompoundReading(origin, args, { wantCalendar, wantColors, wantDeities });
+  const ask = plannerAsk(message, timeframe, now);
+  const wantWorship = asksPlannerWorship(message, ask, now);
+  const chart = chartGround(rawInput, calculatedState, now);
+  const planner = chart && (ask || wantWorship) ? plannerGround(chart, ask, topicId, wantWorship) : null;
+
+  if (wantColors || wantDeities || planner?.worship) {
+    return fetchCompoundReading(origin, args, { wantCalendar, wantColors, wantDeities }, planner);
+  }
+
+  // ถามถึงปี 2570 หรือเดือนในปีนั้น → Planner (แนบวันจริงของเดือนที่ถามเมื่อถามเจาะจงวัน)
+  if (planner?.text) {
+    const days = wantCalendar
+      ? await fetchPersonalDayCalendar(origin, { rawInput, askedMonths: planner.calendarMonths })
+      : "";
+    return [planner.text, days].filter(Boolean).join("\n\n");
   }
 
   // คำถามที่ต้องการจังหวะเจาะจง (วันดี/ตัดสินใจ/เมื่อไหร่/อีกเดือนสองเดือน) → วันจริง + ยามมงคล
@@ -508,6 +641,19 @@ export async function fetchGroundedReading(
       return calendar;
     }
     // ไม่มีข้อมูลปฏิทิน → ตกไปใช้ seam ปกติ
+  }
+
+  // จังหวะชีวิตที่ไม่ได้ระบุปี → บท 12 ของ Your Life Code
+  const lifeSpan = LIFE_SPAN_RE.test(message ?? "") || timeframe === "period";
+  const namesYear = timeframe === "this_year" || timeframe === "next_year" || timeframe === "in_n_years";
+  if (chart && !namesYear && (lifeSpan || topicId === TIME_TOPIC_ID)) {
+    const nowPeriod = periodTextOfYear(chart.input, Number(bangkokDate(now).slice(0, 4)));
+    if (topicId === TIME_TOPIC_ID || LIFE_SPAN_RE.test(message ?? "") || !nowPeriod) {
+      return lifetimeChatText(chart.input);
+    }
+    // "ช่วงนี้การเงินเป็นไง" → ช่วงวัยปัจจุบัน + บทที่ถาม
+    const chapter = await fetchNewdataChapterReading(origin, { topicId, rawInput, pick: { message } });
+    return [`【ช่วงวัยปัจจุบัน】\n${nowPeriod}`, cutAt(chapter, 2200)].filter(Boolean).join("\n\n");
   }
 
   return groundOneTopic(origin, topicId, timeframe, rawInput, calculatedState, anonId);
