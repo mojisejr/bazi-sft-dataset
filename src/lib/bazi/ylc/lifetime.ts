@@ -188,18 +188,25 @@ const LIFETIME_OPENING: Record<string, string> = {
   "very-strong": "ดวงของคุณมีพื้นฐานกำลังสูงมาก ช่วงที่ได้ระบายออกเป็นผลงานจะดีที่สุด ส่วนช่วงที่กำลังล้นควรผ่อนแรง ฟังคนอื่น และไม่ใจร้อน",
 };
 
-export function lifetimeText(input: YlcInput): string {
+/** ช่วงวัยจรหนึ่งช่วง: หัวข้อ + ควรทำ/ไม่ควรทำ */
+function periodText(input: YlcInput, p: Period): string {
   const born = input.birthYear;
-  return paragraphs([
-    LIFETIME_OPENING[input.strengthId],
-    ...periods(input).map((p) => {
-      const be = born ? ` (พ.ศ. ${born + 543 + p.startAge - 1}–${born + 543 + p.endAge - 1})` : "";
-      const head = `**อายุ ${p.startAge}–${p.endAge} ปี${be} · ${moodOf(p.power)}${p.isCurrent ? " (ช่วงปัจจุบัน)" : ""}**`;
-      const strong = p.power >= 0.5 && p.good;
-      return `${head}\n${doDont(input, p.char, phaseOf(p.startAge), p.stage, p.heavy, strong)}`;
-    }),
-    HEALTH_NOTE,
-  ]);
+  const be = born ? ` (พ.ศ. ${born + 543 + p.startAge - 1}–${born + 543 + p.endAge - 1})` : "";
+  const head = `**อายุ ${p.startAge}–${p.endAge} ปี${be} · ${moodOf(p.power)}${p.isCurrent ? " (ช่วงปัจจุบัน)" : ""}**`;
+  const strong = p.power >= 0.5 && p.good;
+  return `${head}\n${doDont(input, p.char, phaseOf(p.startAge), p.stage, p.heavy, strong)}`;
+}
+
+export function lifetimeText(input: YlcInput): string {
+  return paragraphs([LIFETIME_OPENING[input.strengthId], ...periods(input).map((p) => periodText(input, p)), HEALTH_NOTE]);
+}
+
+/** ช่วงวัยจรที่ครองปี ค.ศ. นั้น ("" = ไม่ทราบปีเกิดหรืออยู่นอกตาราง) */
+export function periodTextOfYear(input: YlcInput, year: number): string {
+  if (!input.birthYear) return "";
+  const age = year - input.birthYear + 1;
+  const p = periods(input).find((x) => x.startAge <= age && age <= x.endAge);
+  return p ? periodText(input, p) : "";
 }
 
 export type YearReading = { year: number; age: number; stem: string; branch: string; stages: [string, string]; heavy: Heavy[] };
@@ -221,6 +228,20 @@ export function nextYears(input: YlcInput): YearReading[] {
 /** สรุปหนึ่งบรรทัดของช่วง ใช้ประโยคแรกของคลังข้อความ */
 const shortLine = (p: Period, side: keyof Line): string => banks[phaseOf(p.startAge)][p.stage]![side];
 
+/** ปีจรหนึ่งปี: ควรทำ/ไม่ควรทำ */
+function yearText(input: YlcInput, y: YearReading): string {
+  const phase = phaseOf(y.age);
+  const [a, b] = y.stages;
+  const lines = unique([a, b]).map((s) => banks[phase][s]!);
+  const { help, harm } = peopleText(input, y.branch, phase);
+  const heavy = heavyLines(input, y.branch, phase, y.heavy).map((t) => t.replaceAll("ช่วงนี้", "ปีนี้"));
+  return [
+    `**พ.ศ. ${y.year + 543} (อายุ ${y.age} ปี)**`,
+    `✅ **ควรทำ** ${sentence([...lines.map((l) => l.do), help])}`,
+    `❌ **ไม่ควรทำ** ${sentence([...heavy, ...lines.map((l) => l.dont), harm])}`,
+  ].join("\n");
+}
+
 export function lifetimeSummaryText(input: YlcInput): string {
   const all = periods(input);
   const good = all.filter((p) => p.good);
@@ -235,18 +256,22 @@ export function lifetimeSummaryText(input: YlcInput): string {
     caution.length > 0 &&
       `**ช่วงวัยที่ควรระมัดระวัง** ช่วงที่ควรตั้งรับ ดูแลสุขภาพ และไม่ลงทุนเสี่ยง\n${caution.map((p) => bullet(p, "dont")).join("\n")}`,
     years.length > 0 && `**5 ปีต่อจากนี้ (พ.ศ. ${years[0]!.year + 543}–${years.at(-1)!.year + 543})**`,
-    ...years.map((y) => {
-      const phase = phaseOf(y.age);
-      const [a, b] = y.stages;
-      const lines = unique([a, b]).map((s) => banks[phase][s]!);
-      const { help, harm } = peopleText(input, y.branch, phase);
-      const heavy = heavyLines(input, y.branch, phase, y.heavy).map((t) => t.replaceAll("ช่วงนี้", "ปีนี้"));
-      return [
-        `**พ.ศ. ${y.year + 543} (อายุ ${y.age} ปี)**`,
-        `✅ **ควรทำ** ${sentence([...lines.map((l) => l.do), help])}`,
-        `❌ **ไม่ควรทำ** ${sentence([...heavy, ...lines.map((l) => l.dont), harm])}`,
-      ].join("\n");
-    }),
+    ...years.map((y) => yearText(input, y)),
   ]);
 }
 
+/** ฉบับย่อสำหรับแชท: ช่วงนี้กับอีกสองช่วงถัดไป ช่วงอายุที่ดี/ควรระวัง และ 5 ปีข้างหน้า */
+export function lifetimeChatText(input: YlcInput): string {
+  const all = periods(input);
+  const now = Math.max(0, all.findIndex((p) => p.isCurrent));
+  const ages = (list: Period[]) => list.map((p) => `${p.startAge}–${p.endAge}`).join(", ");
+  const good = all.filter((p) => p.good);
+  const caution = all.filter((p) => p.caution);
+  return paragraphs([
+    LIFETIME_OPENING[input.strengthId],
+    ...all.slice(now, now + 3).map((p) => periodText(input, p)),
+    good.length > 0 && `**ช่วงอายุที่เหมาะจะรุก** ${ages(good)} ปี`,
+    caution.length > 0 && `**ช่วงอายุที่ควรตั้งรับ** ${ages(caution)} ปี`,
+    ...nextYears(input).map((y) => yearText(input, y)),
+  ]);
+}
