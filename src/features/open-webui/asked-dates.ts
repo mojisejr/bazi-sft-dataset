@@ -34,6 +34,12 @@ const NAMED_RE = new RegExp(
 const ISO_RE = /(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/g;
 const SLASH_RE = /(?<![\d/])(\d{1,2})\/(\d{1,2})\/(\d{4}|[6-9]\d)(?![\d/])/g;
 const BARE_DAY_RE = /วันที่\s*(\d{1,2})(?!\d|\s*[/:.]\s*\d)/g;
+// "ศุกร์นี้" · "วันอาทิตย์หน้า" · "เสาร์อาทิตย์นี้" — "อาทิตย์นี้/อาทิตย์หน้า" ที่ไม่มีคำว่า "วัน" แปลว่าสัปดาห์ จึงไม่อ่านเป็นวัน
+const WEEKDAY_RE =
+  /(เสาร์\s*(?:-|และ|กับ)?\s*(?:วัน)?อาทิตย์|วันอาทิตย์|จันทร์|อังคาร|พุธ|พฤหัส(?:บดี)?|ศุกร์|เสาร์)\s*(นี้|หน้า|ที่จะถึง)/g;
+const WEEKDAYS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/จันทร์/, 0], [/อังคาร/, 1], [/พุธ/, 2], [/พฤหัส/, 3], [/ศุกร์/, 4], [/เสาร์/, 5], [/อาทิตย์/, 6], // จันทร์ = 0
+];
 /** วันเกิดที่ผู้ใช้เล่ามา ไม่ใช่วันที่ถาม */
 const BIRTH_BEFORE_RE = /เกิด\s*(?:เมื่อ|ใน|ตรง)?\s*(?:วัน[ก-๎]*)?\s*$/;
 
@@ -106,6 +112,12 @@ export function askedDates(message: string | null | undefined, now: Date = new D
     const d = Number(m[1]);
     const next = today.m === 12 ? { y: today.y + 1, m: 1 } : { y: today.y, m: today.m + 1 };
     return [d >= today.d ? { y: today.y, m: today.m, d } : { ...next, d }];
+  });
+  take(WEEKDAY_RE, (m) => {
+    // "นี้/ที่จะถึง" = ครั้งถัดไป (นับวันนี้ด้วย) · "หน้า" = วันนั้นของสัปดาห์หน้า (สัปดาห์เริ่มวันจันทร์)
+    const todayIndex = (new Date(Date.UTC(today.y, today.m - 1, today.d)).getUTCDay() + 6) % 7;
+    return WEEKDAYS.filter(([re]) => re.test(m[1])).map(([, index]) =>
+      addDays(today, m[2] === "หน้า" ? 7 - todayIndex + index : (index - todayIndex + 7) % 7));
   });
   take(/มะรืน/g, () => [addDays(today, 2)]);
 
