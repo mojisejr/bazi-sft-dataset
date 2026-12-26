@@ -14,6 +14,7 @@
 import { type OpenWebUiIntentClassification } from "@/features/open-webui/triage";
 import { type CalculatedStateValue, type RawInputValue } from "@/lib/bazi/schema-types";
 import { type TriageTimeframe } from "@/features/open-webui/triage";
+import { addDays, askedDates, bangkokToday, isoOf } from "@/features/open-webui/asked-dates";
 import { TOPIC_PATH } from "@/lib/bazi/topic-path";
 import { buildAlmanacDay } from "@/lib/bazi/almanac/almanac-engine";
 import { type LuckyHour } from "@/lib/bazi/almanac/types";
@@ -142,6 +143,9 @@ export function needsPersonalDayCalendar(
   if (timeframe != null && SUB_YEAR_TF.has(timeframe)) {
     return true;
   }
+  if (askedDates(message).length > 0) {
+    return true; // ถามถึงวันที่เจาะจง → ต้องมีคะแนนจริงของวันนั้น
+  }
   return typeof message === "string" && DECISION_TIMING_RE.test(message);
 }
 
@@ -197,6 +201,7 @@ type ManVsDayDay = {
   dayGanzhi?: string;
   overallPercent?: number | null;
   grade?: string | null;
+  dayClash?: boolean;
 };
 
 // Personal-calendar seam: ground บนปฏิทินเฉพาะบุคคล (/api/bazi/man-vs-day โหมดเดือน) — ตัวเดียวกับที่
@@ -226,33 +231,38 @@ async function fetchOneMonthTopDays(
 
 async function fetchPersonalDayCalendar(
   origin: string,
-  { rawInput }: { rawInput: RawInputValue },
+  { rawInput, message }: { rawInput: RawInputValue; message?: string | null },
 ): Promise<string> {
   const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const months = [
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
-    `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`,
-  ];
+  // วัน/เดือนตามเวลาไทย — container รันเป็น UTC จึงห้ามใช้ now.getDate() (ตี 0–7 จะได้เมื่อวาน)
+  const today = bangkokToday(now);
+  const thisMonth = isoOf(today).slice(0, 7);
+  const nextMonth = isoOf(addDays({ ...today, d: 1 }, 31)).slice(0, 7);
+  const months = [thisMonth, nextMonth];
 
-  const perMonth = await Promise.all(months.map((month) => fetchOneMonthTopDays(origin, rawInput, month)));
+  const asked = askedDates(message, now);
+  const allMonths = [...new Set([...months, ...asked.map((date) => date.slice(0, 7))])];
+  const perMonth = await Promise.all(allMonths.map((month) => fetchOneMonthTopDays(origin, rawInput, month)));
   const sections: string[] = [];
 
   // 2026-09-20 (เอ็ม live-test): คำถาม "วันนี้/พรุ่งนี้ดวงเป็นไง" เดิมได้แค่ "วันเด่นในเดือน" (top-N คะแนนสูงสุด)
   // ซึ่งวันนี้/พรุ่งนี้อาจไม่ติดโผ (คะแนนไม่สูงพอ) — โมเดลเลยไม่มีเลขวันนี้จริงให้อ้าง ตอบกว้างแทนที่จะฟันธง.
   // ดึงคะแนน "วันนี้" + "พรุ่งนี้" ออกมาเป็นบรรทัดแยกเสมอ (ไม่ผ่านการกรอง top-N) ไม่ว่าจะติดโผหรือไม่.
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const tomorrowStr = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, "0")}-${String(tomorrowDate.getDate()).padStart(2, "0")}`;
-  const allDaysThisMonth = perMonth[0] ?? [];
-  const allDaysNextMonth = perMonth[1] ?? [];
-  const findDay = (date: string) =>
-    allDaysThisMonth.find((d) => d.date === date) ?? allDaysNextMonth.find((d) => d.date === date);
+  const todayStr = isoOf(today);
+  const tomorrowStr = isoOf(addDays(today, 1));
+  const findDay = (date: string) => perMonth.flat().find((d) => d.date === date);
   const renderOwnDay = (label: string, day: ManVsDayDay | undefined) => {
     if (!day || typeof day.overallPercent !== "number") return null;
     const hours = typeof day.date === "string" ? renderLuckyHours(day.date) : "";
-    return `${label} (${day.date}${day.weekday ? ` ${day.weekday}` : ""}${day.dayGanzhi ? ` ${day.dayGanzhi}` : ""}): เหมาะ ${day.overallPercent}%${day.grade ? ` เกรด ${day.grade}` : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
+    return `${label} (${day.date}${day.weekday ? ` ${day.weekday}` : ""}${day.dayGanzhi ? ` ${day.dayGanzhi}` : ""}): เหมาะ ${day.overallPercent}%${day.grade ? ` เกรด ${day.grade}` : ""}${day.dayClash ? " · วันชงดิถี ควรระวังเป็นพิเศษ" : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
   };
+  // วันที่ผู้ใช้ถามเจาะจง มาก่อนเสมอ ไม่ต้องติดโผวันเด่น — ไม่งั้นโมเดลหยิบเลขของวันอื่นหรือแต่งเลขเอง
+  const askedLines = asked
+    .map((date) => renderOwnDay("วันที่ถาม", findDay(date)))
+    .filter((l): l is string => l !== null);
+  if (askedLines.length) {
+    sections.push(["คะแนนของวันที่ผู้ใช้ถาม (เลขเดียวกับหน้าปฏิทิน — ตอบด้วยเลขนี้เท่านั้น):", ...askedLines].join("\n"));
+  }
   const ownDayLines = [renderOwnDay("วันนี้", findDay(todayStr)), renderOwnDay("พรุ่งนี้", findDay(tomorrowStr))].filter(
     (l): l is string => l !== null,
   );
@@ -283,6 +293,7 @@ async function fetchPersonalDayCalendar(
     "ปฏิทินดวงเฉพาะบุคคล (流日 + ยามมงคล 時辰 จริง ไม่ใช่การเดา) — ใช้ฟันธงวันจริงและช่วงเวลาในวันได้เลย:",
     ...sections,
     "ตอบเจาะจงได้ถึงระดับวัน + ยาม (เช้า/สาย/บ่าย/เย็น/ค่ำ/ดึก พร้อมเวลาเป็นโมง). อย่าตอบกว้างเป็นแค่ 'ช่วงอายุ' เมื่อมีข้อมูลนี้แล้ว.",
+    "ตัวเลข % และเกรด ใช้ได้เฉพาะวันที่มีอยู่ในรายการนี้ และต้องตรงตามรายการ. วันที่ไม่มีในรายการ ห้ามบอก % หรือเกรด ให้ชวนเปิดดูวันนั้นในหน้าปฏิทิน.",
   ].join("\n\n");
 }
 
@@ -442,7 +453,7 @@ async function fetchCompoundReading(
 
   if (flags.wantCalendar) {
     jobs.push(
-      fetchPersonalDayCalendar(origin, { rawInput }).then((t) =>
+      fetchPersonalDayCalendar(origin, { rawInput, message }).then((t) =>
         t ? { head: "จังหวะวัน/เวลาเฉพาะบุคคล", body: t } : null),
     );
   }
@@ -481,7 +492,6 @@ async function fetchCompoundReading(
     // ทุกหัวข้อว่าง → ตกไปทาง single-topic ปกติ
     return groundOneTopic(origin, topicId, timeframe, rawInput, calculatedState, anonId);
   }
-  void message;
   return parts.map((p) => `【${p.head}】\n${p.body}`).join("\n\n");
 }
 
@@ -503,7 +513,7 @@ export async function fetchGroundedReading(
 
   // คำถามที่ต้องการจังหวะเจาะจง (วันดี/ตัดสินใจ/เมื่อไหร่/อีกเดือนสองเดือน) → วันจริง + ยามมงคล
   if (wantCalendar) {
-    const calendar = await fetchPersonalDayCalendar(origin, { rawInput });
+    const calendar = await fetchPersonalDayCalendar(origin, { rawInput, message });
     if (calendar) {
       return calendar;
     }
