@@ -2,9 +2,8 @@
  * "Life Path" (เส้นทางชีวิต) — สร้าง "เส้นกราฟคะแนนชีวิต" จาก state ที่ engine คำนวณ
  * ที่ 4 ความละเอียด (all / 5y / 1y / 1m) สำหรับจอ Life-Path (UI ใหม่).
  *
- * ⚠️ score เป็นค่า "derive" (placeholder) — ยังไม่มี seed `analytic_life` จาก BE
- * จึงประเมินจาก 12 เชี่ยงแซ (十二長生) ของแต่ละช่วง ตามหลักโป๊ยยี่มาตรฐาน
- * เป็น provisional (ซินแส/BE ปรับได้ภายหลัง). มี seed-override hook ด้านล่าง:
+ * score ช่วงละ 5 ปี = คะแนนวัยจรของเล่ม Planner Ver1 (ver1-scores.ts, ช่อง 4B) — เลขเดียวกับในเล่ม
+ * score รายเดือน/รายวัน = คะแนน 12 เชี่ยงแซของซินแส (เล่มไม่มีกราฟสองช่วงนี้). มี seed-override hook ด้านล่าง:
  * ถ้ามีไฟล์ data/life-path-scores.json (dump ของ analytic_life) จะ prefer score/description
  * ของ seed สำหรับ band ที่คำนวณคีย์ได้ (day_above_id × day_above_below_id × is_above).
  */
@@ -21,6 +20,7 @@ import {
 } from "@/lib/bazi/newdata-lookup";
 import { resolveDisplayTwelveQiStage } from "@/lib/bazi/pillar-display";
 import { pillarsForDate } from "@/lib/bazi/almanac/almanac-engine";
+import { luckScorer } from "@/lib/bazi/ver1-scores";
 
 /** ป้ายช่วง = "คำไทยของ 12 เชี่ยงแซ" ตามที่ซินแสนุ้ยกำหนด (2026-09-22) — ไม่ใช่คำที่ AI คิดเอง */
 export type LifePathStageWord = string;
@@ -47,23 +47,22 @@ export type LifePath = {
 };
 
 /**
- * แผนที่ 12 เชี่ยงแซ (ชื่อไทยที่ engine คายออกมา) → คะแนนฐาน 0..125.
- * จุดพีค (ตี้อ๋วง 帝旺 / ลิ่มกัว 臨官 / เชี่ยงแซ 長生) สูง · ช่วงถดถอย (ซวย 衰/แป่ 病/ซี่ 死/เจ๊าะ 絶) ต่ำ.
- * ⚠️ ค่าเหล่านี้เป็น placeholder จนกว่าจะมี seed analytic_life จาก BE.
+ * คะแนน 12 เชี่ยงแซของซินแส (ชุดเดียวกับเล่ม Planner Ver1) — ใช้กับกราฟรายเดือน/รายวัน
+ * ช่วงละ 5 ปีใช้ luckScorer แทน
  */
 const QI_SCORE: Record<string, number> = {
-  ตี้อ๋วง: 115, // 帝旺 peak
-  ลิ่มกัว: 108, // 臨官
-  เชี่ยงแซ: 100, // 長生
-  กวงตั่ว: 95, // 冠帶
-  หมอ: 70, // 沐浴
-  เอี้ยง: 62, // 養
-  ทอ: 55, // 胎
-  ซวย: 45, // 衰
-  หมกยก: 25, // 墓
-  แป่: 35, // 病
-  ซี่: 20, // 死
-  เจ๊าะ: 15, // 絶
+  ตี้อ๋วง: 110, // 帝旺 peak
+  ลิ่มกัว: 100, // 臨官
+  กวงตั่ว: 90, // 冠帶
+  เชี่ยงแซ: 80, // 長生
+  เอี้ยง: 70, // 養
+  ทอ: 60, // 胎
+  หมอ: 50, // 沐浴
+  หมกยก: 40, // 墓
+  ซวย: 30, // 衰
+  แป่: 20, // 病
+  ซี่: 10, // 死
+  เจ๊าะ: 0, // 絶
 };
 const DEFAULT_SCORE = 60;
 
@@ -181,6 +180,7 @@ function phaseCoveringAge(phases: PhaseWindow[], age: number): PhaseWindow | nul
 function buildBands(
   facts: ChartFacts,
   currentAge: number,
+  scoreLuck: ((symbol: string) => number) | null,
   cap = 90,
 ): LifePathPoint[] {
   const phases = collectPhases(facts);
@@ -199,7 +199,7 @@ function buildBands(
       qi = stage?.upperState ?? stage?.lowerState ?? null;
     }
 
-    let score = scoreOfQi(qi);
+    let score = ph && scoreLuck ? scoreLuck(ph.symbol) : scoreOfQi(qi);
     let note: string | undefined;
     // seed-override (best-effort) — prefer exact BE score/description ถ้าคำนวณคีย์ได้
     if (ph) {
@@ -275,13 +275,18 @@ function buildDaily(dayMaster: string, year: number, month: number, nowDay: numb
 /** สร้าง Life-Path (4 ความละเอียด) จาก state ที่คำนวณแล้ว. */
 export function buildLifePath(
   state: CalculatedStateValue,
-  opts: { gender?: string; birthYear?: number; nowYear?: number; nowMonth?: number; nowDay?: number } = {},
+  opts: { gender?: string; birthYear?: number; timeUnknown?: boolean; nowYear?: number; nowMonth?: number; nowDay?: number } = {},
 ): LifePath {
   const facts = extractChartFacts(state, opts.gender, opts.birthYear);
   const currentAge = state.ageSnapshot?.thaiAge ?? 0;
   const favTh = favorableElements(facts);
 
-  const bands = buildBands(facts, currentAge);
+  const at = Object.fromEntries(facts.pillars.map((p) => [p.position, p]));
+  const scoreLuck =
+    at.year && at.month && at.day
+      ? luckScorer({ year: at.year, month: at.month, day: at.day, hour: opts.timeUnknown ? null : at.hour })
+      : null;
+  const bands = buildBands(facts, currentAge, scoreLuck);
 
   const now = new Date();
   const nowYear = opts.nowYear ?? now.getFullYear();

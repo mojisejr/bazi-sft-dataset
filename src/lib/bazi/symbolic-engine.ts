@@ -435,7 +435,7 @@ export async function calculateBaziChart(
       year: { stem: pillars.year.stem, branch: pillars.year.branch },
       month: { stem: pillars.month.stem, branch: pillars.month.branch },
       day: { stem: pillars.day.stem, branch: pillars.day.branch },
-      hour: { stem: pillars.hour.stem, branch: pillars.hour.branch },
+      hour: rawInput.timeUnknown ? null : { stem: pillars.hour.stem, branch: pillars.hour.branch },
     }),
   });
 

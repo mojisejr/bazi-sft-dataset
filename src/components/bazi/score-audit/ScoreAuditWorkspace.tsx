@@ -6,7 +6,7 @@
 import { useState, type CSSProperties } from "react";
 
 type Pillar = { stem: string; branch: string };
-type Power = { score: number; coefficient: number; band: string; basis: string[]; interpretation?: string; approximate?: boolean };
+type Power = { score: number | null; coefficient: number | null; band: string | null; basis: string[] };
 type DaySummary = { date: string; dayOfMonth: number; weekday: string; dayGanzhi: string; overallPercent: number | null; dayStrength: number; dayClash: boolean; grade?: string | null };
 type Facet = { key: string; label: string; pairingLabel: string; ourGanzhi: string; partnerGanzhi: string; percent: number | null; grade: string; found: boolean };
 type DayDetail = { date?: string; dayGanzhi: string; overallPercent: number | null; grade?: string | null; facets: Facet[]; dayClash: boolean; summaryHeadline?: string };
@@ -16,10 +16,10 @@ type MonthResp = {
 };
 
 const DOMAINS: { key: string; label: string; how: string }[] = [
-  { key: "wealth", label: "สกิลเรียกทรัพย์", how: "เฉลี่ยตารางคู่ของ (หลักวัน, หลักเดือน) × ตำแหน่งลาภ" },
-  { key: "career", label: "ตัวท็อป", how: "ตารางคู่ หลักวัน × หลักเดือน" },
-  { key: "friends", label: "สกิลอินฟลู", how: "ตารางเพื่อน ดูจากหลักวันอย่างเดียว" },
-  { key: "learning", label: "สกิลเรียนรู้", how: "ตารางคู่ หลักวัน × หลักยาม" },
+  { key: "wealth", label: "สกิลเรียกทรัพย์", how: "เฉลี่ยคู่เสา วัน/เดือน × เสาที่มีลาภ (ไม่มีลาภแท้ใช้ลาภแฝง)" },
+  { key: "career", label: "ตัวท็อป", how: "คู่เสา วัน × เดือน" },
+  { key: "friends", label: "สกิลอินฟลู", how: "คู่เสา วัน × ปี" },
+  { key: "learning", label: "สกิลเรียนรู้", how: "คู่เสา วัน × ยาม" },
 ];
 
 const cell: CSSProperties = { border: "1px solid #ddd", padding: "6px 8px", fontSize: 14, textAlign: "left" };
@@ -77,17 +77,16 @@ export function ScoreAuditWorkspace() {
           <section>
             <h2>ค่าพลัง 4 ด้าน</h2>
             <table style={{ borderCollapse: "collapse", width: "100%" }} data-testid="audit-power">
-              <thead><tr><th style={cell}>สกิล</th><th style={cell}>%</th><th style={cell}>วิธีคิด</th><th style={cell}>คู่ที่เปิดตาราง</th><th style={cell}>หมายเหตุ</th></tr></thead>
+              <thead><tr><th style={cell}>สกิล</th><th style={cell}>%</th><th style={cell}>วิธีคิด</th><th style={cell}>คู่เสาที่ใช้</th></tr></thead>
               <tbody>
                 {DOMAINS.map((d) => {
                   const p = data.person.domainPower?.[d.key];
                   return (
                     <tr key={d.key}>
                       <td style={cell}>{d.label}</td>
-                      <td style={cell}><b>{p ? p.score.toFixed(2) : "-"}</b></td>
+                      <td style={cell}><b>{p?.score ?? "-"}</b></td>
                       <td style={cell}>{d.how}</td>
-                      <td style={cell}>{p?.basis.join(" · ") || "ไม่พบในตาราง"}</td>
-                      <td style={cell}>{p?.approximate ? "ค่าประมาณ (ลาภแฝง/ก้านซ่อน/หลายตำแหน่ง)" : ""}</td>
+                      <td style={cell}>{p?.basis.join(" · ") || "ไม่มีให้คำนวณ"}</td>
                     </tr>
                   );
                 })}
@@ -96,7 +95,7 @@ export function ScoreAuditWorkspace() {
           </section>
           <section>
             <h2>คะแนนปฏิทิน {month}</h2>
-            <p style={{ fontSize: 13 }}>คะแนนรวม = เฉลี่ย 4 มิติ · กดวันเพื่อดูที่มา</p>
+            <p style={{ fontSize: 13 }}>คะแนนรวม = เฉลี่ยระหว่าง % ของวัน กับแรงต่อเสาเรา (เดือน 50 · วัน 30 · ปี 10 · ยาม 10) สูตรเดียวกับเล่ม Planner Ver1 · กดวันเพื่อดูที่มา</p>
             <table style={{ borderCollapse: "collapse", width: "100%" }} data-testid="audit-days">
               <thead><tr><th style={cell}>วันที่</th><th style={cell}>วัน</th><th style={cell}>เสาวัน</th><th style={cell}>%</th><th style={cell}>เกรด</th><th style={cell}>กำลังดิถี</th><th style={cell}>วันชง</th></tr></thead>
               <tbody>

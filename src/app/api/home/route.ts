@@ -39,6 +39,7 @@ const PersonSchema = z.object({
   birthTime: z.string().trim().regex(/^\d{2}:\d{2}$/).default("12:00"),
   gender: z.string().trim().min(1).default("unspecified"),
   province: z.string().trim().min(1).default("กรุงเทพมหานคร"),
+  timeUnknown: z.boolean().optional(),
   calendarSystem: z.enum(["solar", "lunar"]).optional(),
   timezone: z.string().trim().min(1).optional(),
 });
@@ -81,6 +82,7 @@ export function createHomeHandler(options: HandlerOptions = {}) {
               m,
               d,
               text,
+              { timeUnknown: body.person?.timeUnknown === true },
             );
             // Persona (Home "ธาตุของคุณ" line) — derived from the SAME calculatedState the fortune
             // uses, so element + strength never drift from the day's reading. Reuses the shared

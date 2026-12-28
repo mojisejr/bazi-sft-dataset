@@ -97,6 +97,12 @@ export function gradeForPercent(percent: number | null): string {
   return sorted.length ? sorted[sorted.length - 1].grade : "-";
 }
 
+/** เกรด + คำอ่านระดับ ของคะแนนที่คำนวณจากสูตรอื่น (เช่น % รายด้านของวัน) */
+export function rateFacet(domain: PairDomain, percent: number | null) {
+  const bucket = ratingBucket(domain, percent);
+  return { percent, grade: gradeForPercent(percent), emoji: bucket?.emoji ?? null, ratingText: bucket?.text ?? "" };
+}
+
 function ratingBucket(domain: PairDomain, percent: number | null) {
   if (percent == null) return null;
   const buckets = RATING[domain];
