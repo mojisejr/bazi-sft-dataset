@@ -16,7 +16,8 @@ import {
   OpenWebUiGeminiError,
 } from "@/features/open-webui/gemini-adapter";
 import { readHouseNumber, readPhoneNumber, type HouseNumberReading, type PhoneReading } from "@/lib/bazi/phone-number";
-import { DAY_CHOICE_TOPIC_ID, extractThaiPhone, shouldReadDays } from "@/features/open-webui/chat-routing";
+import { DAY_CHOICE_TOPIC_ID, extractThaiPhone, shouldReadDays, skillScoreTopic } from "@/features/open-webui/chat-routing";
+import { formatSkillScores } from "@/features/open-webui/score-facts";
 import { readDream, type DreamReading } from "@/lib/bazi/dream/engine";
 import { readHoneycomb, detectLuckyCombos, type HoneycombReading } from "@/lib/bazi/honeycomb/pyramid";
 import phoneDigitJson from "@/lib/bazi/data/phone/phone-digit-meanings.json";
@@ -321,7 +322,8 @@ function formatChartFacts(state: BaziStatePayload | null | undefined): string | 
     "ผังดวงจริง (อ้างหลักวิชาได้ ห้ามกุเสาใหม่):",
     `- เสาสี่: ปี ${gz(fp.year)} · เดือน ${gz(fp.month)} · วัน ${gz(fp.day)} · ยาม ${gz(fp.hour)}`,
     `- ดิถี(日主)=${dayMaster}; วิมานคู่ครอง(日支)=${fp.day.branch}; วิมานบุตร(時柱)=${gz(fp.hour)}${hourHidden}`,
-  ].join("\n");
+    formatSkillScores(state),
+  ].filter(Boolean).join("\n");
 }
 
 // เพศตรงข้ามของผู้ใช้ (เดาให้ personB เมื่อไม่ได้ระบุ — เพศแทบไม่กระทบการเทียบเสาในดวงคู่).
@@ -476,6 +478,7 @@ export async function POST(req: Request) {
         birthTime: result.baziConsult.rawInput.birthTime,
         gender: result.baziConsult.rawInput.gender,
         province: result.baziConsult.rawInput.province,
+        timeUnknown: result.baziConsult.rawInput.timeUnknown,
       }
       : undefined;
 
@@ -553,6 +556,16 @@ export async function POST(req: Request) {
       triage.requiresBaziConsult = true;
       triage.classification.requiresBaziConsult = true;
       triage.classification.intent = topicIdToDomain(DAY_CHOICE_TOPIC_ID);
+    }
+
+    // ถามคะแนนสกิลของตัวเอง ("สกิลอินฟลูกี่เปอร์เซ็นต์") → ตอบจากดวง เลขเดียวกับหน้า ดวงของฉัน
+    const skillTopic = isFengshui || isGuidance ? null : skillScoreTopic(result.latestUserMessage.content, triage.topicId);
+    if (isValidTopicId(skillTopic)) {
+      console.log("[open-webui] skill score reclaims from", { was: triage.topicId });
+      triage.topicId = skillTopic;
+      triage.requiresBaziConsult = true;
+      triage.classification.requiresBaziConsult = true;
+      triage.classification.intent = topicIdToDomain(skillTopic);
     }
 
     let calculatedState: BaziStatePayload | null = null;

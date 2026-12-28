@@ -350,9 +350,12 @@ function createTriageGenerateContent(config: OpenWebUiTriageConfig): GeminiTriag
   return async (request) => ai.models.generateContent(request);
 }
 
+/** วันเกิดที่ระบบมีอยู่แล้ว — timeUnknown = birthTime เป็นยามสมมุติ 12:00 ไม่ใช่เวลาเกิดจริง */
+export type KnownBirth = Partial<OpenWebUiBaziExtraction["fields"]> & { timeUnknown?: boolean };
+
 function mergeBirthFields(
   draft: OpenWebUiTriageDraft,
-  existing?: Partial<OpenWebUiBaziExtraction["fields"]>,
+  existing?: KnownBirth,
 ): OpenWebUiBaziExtraction["fields"] {
   const pick = (key: BaziExtractionFieldKey) => {
     const drafted = draft[key];
@@ -382,6 +385,7 @@ function mergeBirthFields(
 
 export function buildBaziExtractionResult(
   fields: OpenWebUiBaziExtraction["fields"],
+  timeUnknown = false,
 ): OpenWebUiBaziExtraction {
   const missingFields = BAZI_EXTRACTION_FIELD_KEYS.filter((key) => fields[key] === null);
   const isComplete = missingFields.length === 0;
@@ -393,6 +397,7 @@ export function buildBaziExtractionResult(
       birthTime: fields.birthTime,
       gender: fields.gender,
       province: fields.province,
+      ...(timeUnknown ? { timeUnknown: true } : {}),
     });
   }
 
@@ -402,12 +407,16 @@ export function buildBaziExtractionResult(
 // Normalize the raw model draft into the coherent unified result (consult flag follows topicId).
 export function normalizeTriageDraft(
   draft: OpenWebUiTriageDraft,
-  existing?: Partial<OpenWebUiBaziExtraction["fields"]>,
+  existing?: KnownBirth,
 ): OpenWebUiTriageResult {
   const isReadingTopic =
     draft.topicId !== "off_topic" && draft.topicId !== "chit_chat" && draft.topicId !== "card_reading";
   const requiresBaziConsult = isReadingTopic && draft.requiresBaziConsult !== false;
-  const extraction = buildBaziExtractionResult(mergeBirthFields(draft, existing));
+  const extraction = buildBaziExtractionResult(
+    mergeBirthFields(draft, existing),
+    // ผู้ใช้เพิ่งบอกเวลาเกิดในแชต = รู้เวลาแล้ว
+    existing?.timeUnknown === true && draft.birthTime === null,
+  );
   const domain: OpenWebUiTruthPacketDomain = isReadingTopic
     ? topicIdToDomain(draft.topicId)
     : "chit_chat";
@@ -431,7 +440,7 @@ export async function runOpenWebUiTriage(
   options: {
     env?: Partial<NodeJS.ProcessEnv>;
     generateContent?: GeminiTriageGenerateContent;
-    existing?: Partial<OpenWebUiBaziExtraction["fields"]>;
+    existing?: KnownBirth;
   } = {},
 ): Promise<OpenWebUiTriageResult> {
   const config = getOpenWebUiTriageConfig(options.env);
