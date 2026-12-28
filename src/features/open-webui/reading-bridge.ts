@@ -16,6 +16,7 @@
 import { type OpenWebUiIntentClassification } from "@/features/open-webui/triage";
 import { type CalculatedStateValue, type RawInputValue } from "@/lib/bazi/schema-types";
 import { type TriageTimeframe } from "@/features/open-webui/triage";
+import { addDays, askedDates, bangkokToday, isoOf } from "@/features/open-webui/asked-dates";
 import { TOPIC_PATH } from "@/lib/bazi/topic-path";
 import { buildAlmanacDay } from "@/lib/bazi/almanac/almanac-engine";
 import { type LuckyHour } from "@/lib/bazi/almanac/types";
@@ -150,6 +151,9 @@ export function needsPersonalDayCalendar(
   timeframe?: TriageTimeframe | null,
   now: Date = new Date(),
 ): boolean {
+  if (askedDates(message, now).length > 0) {
+    return true; // ถามถึงวันที่เจาะจง → ต้องมีคะแนนจริงของวันนั้น (มาก่อน Planner ซึ่งตอบเป็นเดือน)
+  }
   const ask = plannerAsk(message, timeframe, now);
   if (ask?.kind === "year") {
     return false; // ทั้งปีตอบเป็นรายเดือนจาก Planner — ปฏิทินมีแค่เดือนนี้กับเดือนหน้า
@@ -223,6 +227,7 @@ type ManVsDayDay = {
   dayGanzhi?: string;
   overallPercent?: number | null;
   grade?: string | null;
+  dayClash?: boolean;
 };
 
 // Personal-calendar seam: ground บนปฏิทินเฉพาะบุคคล (/api/bazi/man-vs-day โหมดเดือน) — ตัวเดียวกับที่
@@ -252,33 +257,40 @@ async function fetchOneMonthTopDays(
 
 async function fetchPersonalDayCalendar(
   origin: string,
-  { rawInput, askedMonths }: { rawInput: RawInputValue; askedMonths?: string[] },
+  { rawInput, message, askedMonths }: { rawInput: RawInputValue; message?: string | null; askedMonths?: string[] },
 ): Promise<string> {
   const now = new Date();
-  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const thisAndNext = [
-    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
-    `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`,
-  ];
-  const months = askedMonths?.length ? askedMonths : thisAndNext;
-  const monthNote = (month: string) =>
-    month === thisAndNext[0] ? " (เดือนนี้)" : month === thisAndNext[1] ? " (เดือนหน้า)" : "";
+  // วัน/เดือนตามเวลาไทย — container รันเป็น UTC จึงห้ามใช้ now.getDate() (ตี 0–7 จะได้เมื่อวาน)
+  const today = bangkokToday(now);
+  const thisMonth = isoOf(today).slice(0, 7);
+  const nextMonth = isoOf(addDays({ ...today, d: 1 }, 31)).slice(0, 7);
+  // ถามถึงเดือนใน Planner → วันเด่นของเดือนนั้น แทนเดือนนี้/เดือนหน้า
+  const months = askedMonths?.length ? askedMonths : [thisMonth, nextMonth];
+  const monthNote = (month: string) => (month === thisMonth ? " (เดือนนี้)" : month === nextMonth ? " (เดือนหน้า)" : "");
 
-  const perMonth = await Promise.all(months.map((month) => fetchOneMonthTopDays(origin, rawInput, month)));
+  const asked = askedDates(message, now);
+  const allMonths = [...new Set([...months, ...asked.map((date) => date.slice(0, 7))])];
+  const perMonth = await Promise.all(allMonths.map((month) => fetchOneMonthTopDays(origin, rawInput, month)));
   const sections: string[] = [];
 
   // 2026-09-20 (เอ็ม live-test): คำถาม "วันนี้/พรุ่งนี้ดวงเป็นไง" เดิมได้แค่ "วันเด่นในเดือน" (top-N คะแนนสูงสุด)
   // ซึ่งวันนี้/พรุ่งนี้อาจไม่ติดโผ (คะแนนไม่สูงพอ) — โมเดลเลยไม่มีเลขวันนี้จริงให้อ้าง ตอบกว้างแทนที่จะฟันธง.
   // ดึงคะแนน "วันนี้" + "พรุ่งนี้" ออกมาเป็นบรรทัดแยกเสมอ (ไม่ผ่านการกรอง top-N) ไม่ว่าจะติดโผหรือไม่.
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const tomorrowStr = `${tomorrowDate.getFullYear()}-${String(tomorrowDate.getMonth() + 1).padStart(2, "0")}-${String(tomorrowDate.getDate()).padStart(2, "0")}`;
+  const todayStr = isoOf(today);
+  const tomorrowStr = isoOf(addDays(today, 1));
   const findDay = (date: string) => perMonth.flat().find((d) => d.date === date);
   const renderOwnDay = (label: string, day: ManVsDayDay | undefined) => {
     if (!day || typeof day.overallPercent !== "number") return null;
     const hours = typeof day.date === "string" ? renderLuckyHours(day.date) : "";
-    return `${label} (${day.date}${day.weekday ? ` ${day.weekday}` : ""}${day.dayGanzhi ? ` ${day.dayGanzhi}` : ""}): เหมาะ ${day.overallPercent}%${day.grade ? ` เกรด ${day.grade}` : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
+    return `${label} (${day.date}${day.weekday ? ` ${day.weekday}` : ""}${day.dayGanzhi ? ` ${day.dayGanzhi}` : ""}): เหมาะ ${day.overallPercent}%${day.grade ? ` เกรด ${day.grade}` : ""}${day.dayClash ? " · วันชงดิถี ควรระวังเป็นพิเศษ" : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
   };
+  // วันที่ผู้ใช้ถามเจาะจง มาก่อนเสมอ ไม่ต้องติดโผวันเด่น — ไม่งั้นโมเดลหยิบเลขของวันอื่นหรือแต่งเลขเอง
+  const askedLines = asked
+    .map((date) => renderOwnDay("วันที่ถาม", findDay(date)))
+    .filter((l): l is string => l !== null);
+  if (askedLines.length) {
+    sections.push(["คะแนนของวันที่ผู้ใช้ถาม (เลขเดียวกับหน้าปฏิทิน — ตอบด้วยเลขนี้เท่านั้น):", ...askedLines].join("\n"));
+  }
   const ownDayLines = [renderOwnDay("วันนี้", findDay(todayStr)), renderOwnDay("พรุ่งนี้", findDay(tomorrowStr))].filter(
     (l): l is string => l !== null,
   );
@@ -289,6 +301,7 @@ async function fetchPersonalDayCalendar(
   for (let i = 0; i < months.length; i += 1) {
     const top = perMonth[i]
       .filter((d) => typeof d.overallPercent === "number")
+      .filter((d) => d.dayClash !== true) // วันชงดิถีเป็นวันระวังเสมอ ไม่ว่า % เท่าไร (เกณฑ์เดียวกับเล่ม Planner และหน้าเว็บ)
       .sort((a, b) => (b.overallPercent as number) - (a.overallPercent as number))
       .slice(0, i === 0 ? 5 : 3); // เดือนแรกเอา 5, เดือนถัดไปเอา 3
     if (!top.length) {
@@ -309,6 +322,7 @@ async function fetchPersonalDayCalendar(
     "ปฏิทินดวงเฉพาะบุคคล (流日 + ยามมงคล 時辰 จริง ไม่ใช่การเดา) — ใช้ฟันธงวันจริงและช่วงเวลาในวันได้เลย:",
     ...sections,
     "ตอบเจาะจงได้ถึงระดับวัน + ยาม (เช้า/สาย/บ่าย/เย็น/ค่ำ/ดึก พร้อมเวลาเป็นโมง). อย่าตอบกว้างเป็นแค่ 'ช่วงอายุ' เมื่อมีข้อมูลนี้แล้ว.",
+    "ตัวเลข % และเกรด ใช้ได้เฉพาะวันที่มีอยู่ในรายการนี้ และต้องตรงตามรายการ. วันที่ไม่มีในรายการ ห้ามบอก % หรือเกรด ให้ชวนเปิดดูวันนั้นในหน้าปฏิทิน.",
   ].join("\n\n");
 }
 
@@ -514,7 +528,7 @@ async function fetchCompoundReading(
 
   if (flags.wantCalendar) {
     jobs.push(
-      fetchPersonalDayCalendar(origin, { rawInput, askedMonths: planner?.calendarMonths }).then((t) =>
+      fetchPersonalDayCalendar(origin, { rawInput, message, askedMonths: planner?.calendarMonths }).then((t) =>
         t ? { head: "จังหวะวัน/เวลาเฉพาะบุคคล", body: t } : null),
     );
   }
@@ -629,14 +643,16 @@ export async function fetchGroundedReading(
   // ถามถึงปี 2570 หรือเดือนในปีนั้น → Planner (แนบวันจริงของเดือนที่ถามเมื่อถามเจาะจงวัน)
   if (planner?.text) {
     const days = wantCalendar
-      ? await fetchPersonalDayCalendar(origin, { rawInput, askedMonths: planner.calendarMonths })
+      ? await fetchPersonalDayCalendar(origin, { rawInput, message, askedMonths: planner.calendarMonths })
       : "";
-    return [planner.text, days].filter(Boolean).join("\n\n");
+    // ถามวันที่เจาะจง → คะแนนวันนั้นขึ้นก่อน ไม่ให้โดนตัดท้าย
+    const parts = askedDates(message, now).length ? [days, planner.text] : [planner.text, days];
+    return parts.filter(Boolean).join("\n\n");
   }
 
   // คำถามที่ต้องการจังหวะเจาะจง (วันดี/ตัดสินใจ/เมื่อไหร่/อีกเดือนสองเดือน) → วันจริง + ยามมงคล
   if (wantCalendar) {
-    const calendar = await fetchPersonalDayCalendar(origin, { rawInput });
+    const calendar = await fetchPersonalDayCalendar(origin, { rawInput, message });
     if (calendar) {
       return calendar;
     }

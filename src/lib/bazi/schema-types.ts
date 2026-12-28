@@ -100,6 +100,8 @@ export const ShenShaSchema = z.object({
 export const RawInputSchema = z.object({
   birthDate: z.string().trim().min(1),
   birthTime: z.string().trim().min(1),
+  /** true = ไม่ทราบเวลาเกิด (birthTime เป็นค่าแทน 12:00) → คะแนน Ver1 ไม่ใช้เสายาม */
+  timeUnknown: z.boolean().optional(),
   gender: z.string().trim().min(1),
   province: z.string().trim().min(1),
   calendarSystem: z.enum(["solar", "lunar"]).optional(),
@@ -495,30 +497,23 @@ export const DomainPowerBandSchema = z.enum([
 ]);
 
 export const DomainPowerScoreSchema = z.object({
-  /** คะแนน 0–100 (= สัมประสิทธิ์เฉลี่ย × 100) */
-  score: z.number().min(0).max(100),
-  /** สัมประสิทธิ์เฉลี่ยดิบ 0–1 ก่อนแปลงเป็น % */
-  coefficient: z.number().min(0).max(1),
-  band: DomainPowerBandSchema,
-  /** คู่ pillar ที่นำมาเฉลี่ย (audit trail), เช่น "甲午|己巳" */
+  /** คะแนน 0–100 จำนวนเต็ม · null = ไม่มีให้คำนวณ (ดวงไม่มีลาภ / ไม่ทราบเวลาเกิด) */
+  score: z.number().min(0).max(100).nullable(),
+  /** ค่าดิบ 0–1 ก่อนแปลงเป็น % */
+  coefficient: z.number().min(0).max(1).nullable(),
+  band: DomainPowerBandSchema.nullable(),
+  /** คู่เสาที่นำมาเฉลี่ย (audit trail), เช่น "day|month" */
   basis: z.array(z.string().trim().min(1)).default([]),
-  /** ข้อความตีความสำเร็จรูป (มีเฉพาะด้านเพื่อน) */
-  interpretation: z.string().trim().min(1).optional(),
-  /**
-   * true เมื่อการเลือกตำแหน่งมี judgment ของซินแส (เช่น ด้านการเงินที่มีลาภ
-   * หลายตำแหน่ง/ลาภแฝง) — ค่าจึงเป็นการประมาณ ไม่ใช่พอร์ตเป๊ะ
-   */
-  approximate: z.boolean().optional(),
 });
 
 export const DomainPowerSchema = z.object({
-  /** การงาน/การเรียน = หลักวัน Vs หลักเดือน */
+  /** ตัวท็อป = หลักวัน Vs หลักเดือน */
   career: DomainPowerScoreSchema,
-  /** ความเข้าใจ/บริวาร = หลักวัน Vs หลักยาม */
+  /** สกิลเรียนรู้ = หลักวัน Vs หลักยาม */
   learning: DomainPowerScoreSchema,
-  /** เพื่อน/比劫 = ตารางต่อหลักวัน (มีข้อความตีความ) */
+  /** สกิลอินฟลู = หลักวัน Vs หลักปี */
   friends: DomainPowerScoreSchema,
-  /** การเงิน/财 = หลักวัน+หลักเดือน Vs ตำแหน่งลาภ แล้วเฉลี่ย */
+  /** สกิลเรียกทรัพย์ = หลักวัน+หลักเดือน Vs เสาที่มีลาภ แล้วเฉลี่ย */
   wealth: DomainPowerScoreSchema,
 });
 

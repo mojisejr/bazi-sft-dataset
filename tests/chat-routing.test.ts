@@ -44,4 +44,12 @@ describe("day-choice routing", () => {
     expect(shouldReadDays("คนที่เลิกกันไปจะกลับมาไหม", "card_reading")).toBe(false);
     expect(shouldReadDays(null, "card_reading")).toBe(false);
   });
+
+  test("a named day asked about is read from the chart; a date in passing is not", () => {
+    for (const q of ["แล้ววันที่ 23 ล่ะ", "19 มกราคม 2570 เหมาะกี่เปอร์เซ็นต์", "วันศุกร์นี้ดวงเป็นไง"]) {
+      expect(shouldReadDays(q, "chit_chat")).toBe(true);
+    }
+    expect(shouldReadDays("ขอบคุณครับ เจอกันวันที่ 23", "chit_chat")).toBe(false);
+    expect(shouldReadDays("จับไพ่ให้หน่อย วันที่ 23 เป็นยังไง", "card_reading")).toBe(false);
+  });
 });

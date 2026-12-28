@@ -1,3 +1,4 @@
+import { bangkokToday, isoOf } from "@/features/open-webui/asked-dates";
 import { fengshuiAnswerBlock, siamsiAnswerBlock, tarotAnswerBlock } from "@/features/open-webui/card-blocks";
 import { GoogleGenAI } from "@google/genai";
 
@@ -452,7 +453,7 @@ function formatSystemClockLine(now: Date) {
     dateStyle: "full",
     timeStyle: "short",
   });
-  const isoDate = now.toISOString().slice(0, 10);
+  const isoDate = isoOf(bangkokToday(now)); // วันไทย ให้ตรงกับวันที่ในบรรทัดเดียวกัน (toISOString = วัน UTC)
 
   return `[เวลาปัจจุบันของระบบ]: ${formatted} (ISO: ${isoDate})`;
 }

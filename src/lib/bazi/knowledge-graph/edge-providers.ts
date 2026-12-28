@@ -8,6 +8,7 @@ import {
   computeFriendsPower,
   computeLearningPower,
   computeWealthPower,
+  friendsText,
   type DomainPowerChart,
 } from "@/lib/bazi/symbolic-engine.domain-power";
 
@@ -68,9 +69,10 @@ export function resolveDomainPowerEvidence(
   for (const provider of DOMAIN_PROVIDERS) {
     if (disciplines && !disciplines.includes(provider.discipline)) continue;
     const score = provider.compute(chart);
-    if (!score.basis.length && !score.interpretation) continue;
+    if (score.score == null || score.coefficient == null) continue;
     const provenance = providerProvenance(provider.id);
-    const interpretation = score.interpretation ? ` — ${score.interpretation}` : "";
+    const text = provider.discipline === "friends" ? friendsText(chart.day) : null;
+    const interpretation = text ? ` — ${text}` : "";
     out.push({
       title: `${provider.label} (${dayGanzhi})`,
       sourcePath: provenance.sourceFile,

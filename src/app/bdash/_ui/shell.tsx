@@ -41,6 +41,9 @@ export const MENUS: ReadonlyArray<{ key: MenuKey; path: string; label: string; q
 
 export const menu = (key: MenuKey) => MENUS.find((m) => m.key === key)!;
 
+/** กล่องรับบั๊กของทีม (CIEL mumate-night-rnd-001 slice 3) — อยู่อีกเว็บหนึ่ง ใช้รหัสเดียวกับหน้านี้ ลิงก์อย่างเดียว ไม่มีข้อมูลวิ่งไปมา */
+export const BUG_INBOX_URL = "https://bugs.staging.mumate.co/";
+
 const ICONS: Record<string, React.ReactNode> = {
   home: (
     <>
@@ -140,6 +143,9 @@ export function BdashShell(props: { active: MenuKey; range: BdashRange; at: numb
                 <>อ่านสดจากฐานข้อมูล</>
               )}
             </span>
+            <a className="bd-chip bd-chip-link" href={BUG_INBOX_URL} target="_blank" rel="noopener noreferrer">
+              เจอบั๊ก แจ้งที่นี่ ›
+            </a>
           </div>
         </div>
 

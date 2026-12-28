@@ -42,12 +42,12 @@ export type DayPercent = {
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
-function a(pair: string): number {
+export function scoreA(pair: string): number {
   const v = ABC.A[pair];
   if (v == null) throw new Error(`day-percent: ไม่มีคะแนน A ของคู่ ${pair}`);
   return v;
 }
-function b(base: string, target: string): number {
+export function scoreB(base: string, target: string): number {
   return ABC.B[mod(BRANCHES.indexOf(target) - BRANCHES.indexOf(QINGLONG_START[base]), 12)];
 }
 function c(monthBranch: string, dayBranch: string): number {
@@ -73,14 +73,14 @@ export function computeDayPercent(yearGz: string, monthGz: string, dayGz: string
   const [ys, yb] = yearGz;
   const [ms, mb] = monthGz;
   const [ds, db] = dayGz;
-  const monthYear = a(yearGz) + a(monthGz) + a(ys + mb) + a(ms + yb) + b(yb, mb);
-  const dayMonth = a(dayGz) + a(ms + db) + a(ds + mb) + b(mb, db) + c(mb, db);
-  const dayDay = b(db, db);
+  const monthYear = scoreA(yearGz) + scoreA(monthGz) + scoreA(ys + mb) + scoreA(ms + yb) + scoreB(yb, mb);
+  const dayMonth = scoreA(dayGz) + scoreA(ms + db) + scoreA(ds + mb) + scoreB(mb, db) + c(mb, db);
+  const dayDay = scoreB(db, db);
   const base = monthYear + dayMonth + dayDay;
   const hours: DayPercentHour[] = [];
   for (let k = 0; k < 12; k += 1) {
     const hp = hourPillar(ds, k);
-    const dayHour = a(ds + hp[1]) + a(hp[0] + db) + b(db, hp[1]) + a(hp);
+    const dayHour = scoreA(ds + hp[1]) + scoreA(hp[0] + db) + scoreB(db, hp[1]) + scoreA(hp);
     hours.push({ branch: hp[1], ganzhi: hp, pct: roundHalfEven1(((base + dayHour) / DAY_PERCENT_MAX.hour) * 100) });
   }
   return { pct: roundHalfEven1((base / DAY_PERCENT_MAX.day) * 100), monthYear, dayMonth, dayDay, hours };
