@@ -113,6 +113,7 @@ function stateCacheKey(rawInput: RawInputValue): string {
   return JSON.stringify([
     rawInput.birthDate,
     rawInput.birthTime,
+    rawInput.timeUnknown,
     rawInput.gender,
     rawInput.province,
     rawInput.calendarSystem,

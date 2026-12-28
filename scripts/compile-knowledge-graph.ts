@@ -441,7 +441,7 @@ export function buildKnowledgeGraphArtifact(repoRoot = process.cwd()): {
       discipline: "career",
       sourceEntityKind: "sixty-jiazi",
       targetEntityKind: "sixty-jiazi",
-      provenance: { sourceTable: "domain-power/matrix.json", sourceFile: "src/lib/bazi/data/domain-power/matrix.json", ref: "domain-career" },
+      provenance: { sourceTable: "ver1-scores", sourceFile: "src/lib/bazi/ver1-scores.ts", ref: "domain-career" },
       resolverFn: "computeCareerPower",
     },
     {
@@ -449,7 +449,7 @@ export function buildKnowledgeGraphArtifact(repoRoot = process.cwd()): {
       discipline: "learning",
       sourceEntityKind: "sixty-jiazi",
       targetEntityKind: "sixty-jiazi",
-      provenance: { sourceTable: "domain-power/matrix.json", sourceFile: "src/lib/bazi/data/domain-power/matrix.json", ref: "domain-learning" },
+      provenance: { sourceTable: "ver1-scores", sourceFile: "src/lib/bazi/ver1-scores.ts", ref: "domain-learning" },
       resolverFn: "computeLearningPower",
     },
     {
@@ -457,7 +457,7 @@ export function buildKnowledgeGraphArtifact(repoRoot = process.cwd()): {
       discipline: "friends",
       sourceEntityKind: "sixty-jiazi",
       targetEntityKind: "sixty-jiazi",
-      provenance: { sourceTable: "domain-power/friends.json", sourceFile: "src/lib/bazi/data/domain-power/friends.json", ref: "domain-friends" },
+      provenance: { sourceTable: "ver1-scores", sourceFile: "src/lib/bazi/ver1-scores.ts", ref: "domain-friends" },
       resolverFn: "computeFriendsPower",
     },
     {
@@ -465,7 +465,7 @@ export function buildKnowledgeGraphArtifact(repoRoot = process.cwd()): {
       discipline: "wealth",
       sourceEntityKind: "sixty-jiazi",
       targetEntityKind: "sixty-jiazi",
-      provenance: { sourceTable: "domain-power/matrix.json", sourceFile: "src/lib/bazi/data/domain-power/matrix.json", ref: "domain-wealth" },
+      provenance: { sourceTable: "ver1-scores", sourceFile: "src/lib/bazi/ver1-scores.ts", ref: "domain-wealth" },
       resolverFn: "computeWealthPower",
     },
   ].map((descriptor) => EdgeProviderDescriptorSchema.parse(descriptor));

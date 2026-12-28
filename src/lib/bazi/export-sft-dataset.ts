@@ -136,8 +136,8 @@ function formatDomainPower(calculatedState: CalculatedStateValue) {
   if (!power) {
     return "none";
   }
-  const part = (label: string, score: { score: number; band: string; approximate?: boolean }) =>
-    `${label}=${score.score}% (${score.band}${score.approximate ? ", approx" : ""})`;
+  const part = (label: string, score: { score: number | null; band: string | null }) =>
+    score.score == null ? `${label}=n/a` : `${label}=${score.score}% (${score.band})`;
   return [
     part("career", power.career),
     part("learning", power.learning),

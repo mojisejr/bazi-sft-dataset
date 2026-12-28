@@ -19,6 +19,7 @@ const PersonSchema = z.object({
   birthTime: z.string().trim().regex(/^\d{2}:\d{2}$/, "birthTime ต้องเป็น HH:mm").default("12:00"),
   gender: z.enum(["female", "male", "unspecified"]).default("unspecified"),
   province: z.string().trim().min(1).default("กรุงเทพมหานคร"),
+  timeUnknown: z.boolean().optional(),
   calendarSystem: z.enum(["solar", "lunar"]).optional(),
   timezone: z.string().trim().min(1).optional(),
 });
@@ -40,6 +41,7 @@ export function createLifePathHandler(options: HandlerOptions = {}) {
       const lifePath = buildLifePath(state, {
         gender: person.gender === "unspecified" ? undefined : person.gender,
         birthYear: Number.isFinite(birthYear) ? birthYear : undefined,
+        timeUnknown: person.timeUnknown,
       });
 
       return Response.json(lifePath, { status: 200 });

@@ -74,6 +74,7 @@ export function createManVsDayHandler(options: HandlerOptions = {}) {
       const text = applyMatchingOverrides(await getMatchingMap());
       const pillars = facetPillarsOf(state);
       const dayMaster = dayPillarOf(state);
+      const opts = { timeUnknown: person.timeUnknown === true };
 
       // โหมดรายปี — ปฏิทินส่วนตัวสำหรับ PDF ขาย
       if (year !== undefined) {
@@ -81,7 +82,7 @@ export function createManVsDayHandler(options: HandlerOptions = {}) {
         if (!Number.isInteger(y) || y < 1900 || y > 2200) {
           return Response.json({ error: "Invalid year (ค.ศ. 1900–2200)." }, { status: 400 });
         }
-        const result = buildManVsDayYear(pillars, dayMaster, y, text);
+        const result = buildManVsDayYear(pillars, dayMaster, y, text, opts);
         return Response.json({ person: state, ...enrichYear(result) }, { status: 200 });
       }
 
@@ -91,7 +92,7 @@ export function createManVsDayHandler(options: HandlerOptions = {}) {
         if (!ym) {
           return Response.json({ error: "Invalid month; expected YYYY-MM." }, { status: 400 });
         }
-        const result = buildManVsDayMonth(pillars, dayMaster, ym.y, ym.m, text);
+        const result = buildManVsDayMonth(pillars, dayMaster, ym.y, ym.m, text, opts);
         return Response.json({ person: state, ...enrichMonth(result) }, { status: 200 });
       }
 
@@ -100,7 +101,7 @@ export function createManVsDayHandler(options: HandlerOptions = {}) {
       if (!ymd) {
         return Response.json({ error: "Invalid date; expected YYYY-MM-DD." }, { status: 400 });
       }
-      const result = buildManVsDay(pillars, dayMaster, ymd.y, ymd.m, ymd.d, text);
+      const result = buildManVsDay(pillars, dayMaster, ymd.y, ymd.m, ymd.d, text, opts);
       return Response.json({ person: state, ...enrichDay(result) }, { status: 200 });
     } catch (error) {
       if (error instanceof ZodError) {
