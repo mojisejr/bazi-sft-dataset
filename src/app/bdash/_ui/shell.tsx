@@ -1,5 +1,6 @@
 // bdash โครงที่ทุกเมนูใช้ร่วม (mumate-bdash-v2-001 slice 2): หัวหน้า, แถบช่วงเวลา, เมนูทุกหน้า
-// (มือถือ = แถบล่าง, คอม = แท็บบน) — ช่วงที่เลือกอยู่ในลิงก์ของทุกเมนู. ไม่มี JavaScript ฝั่งเครื่อง.
+// (มือถือ = แถบล่าง, คอม = แท็บบน) — ช่วงที่เลือกอยู่ในลิงก์ของทุกเมนู. 
+// ไม่มี JavaScript ฝั่งเครื่อง ยกเว้นช่องถาม (ask-box.tsx) ซึ่งขึ้นเมื่อตั้งคีย์แล้วเท่านั้น.
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -7,9 +8,12 @@ import { notFound } from "next/navigation";
 import { doorOf } from "@/lib/backstage/gate";
 import { todayBangkok } from "@/lib/bazi/manifest/dates";
 import { RangeTooHeavyError } from "@/lib/bdash/live";
+import { askKey } from "@/lib/bdash-ask/key";
+import { MAX_QUESTION } from "@/lib/bdash-ask/limits";
 import { EARLIEST, parseRange, PRESETS, withRange, type BdashRange } from "@/lib/bdash/range";
 import { thRange } from "@/lib/bdash/view";
 
+import { AskBox } from "./ask-box";
 import mascot from "./mascot.png";
 
 import "../bdash.css";
@@ -120,7 +124,7 @@ export function BdashShell(props: { active: MenuKey; range: BdashRange; at: numb
   const m = menu(active);
   return (
     <div className="bd-page">
-      <div className="bd">
+      <div className="bd" data-ask-behind>
         <div className="bd-top">
           <div className="bd-brand">
             {/* mascot จาก mootech-fe (public/images/v2/mascot/01-nav.png ครอปหัว-ไหล่) · import เป็นไฟล์ static จึงมาทาง /_next/
@@ -170,6 +174,9 @@ export function BdashShell(props: { active: MenuKey; range: BdashRange; at: numb
 
         {props.children}
       </div>
+      {askKey() ? (
+        <AskBox from={range.from} to={range.to} dates={thRange(range.from, range.to)} maxLength={MAX_QUESTION} pages={MENUS.map(({ path, label }) => ({ path, label }))} />
+      ) : null}
     </div>
   );
 }
