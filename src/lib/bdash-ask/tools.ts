@@ -534,5 +534,5 @@ export async function callTool(ref: string, name: string, input: unknown, contex
     sheet.note(`เริ่มบันทึกข้อมูลนี้เมื่อ ${thDateYy(since.day)} ช่วงที่เลือกเริ่มก่อนนั้น ตัวเลขจึงไม่ครบ ห้ามใช้เทียบว่าโตหรือลด`);
   }
   const words = `${thDateYy(range.from)} ถึง ${thDateYy(range.to)}`;
-  return { ref, tool: name, from: range.from, to: range.to, figures: { range: { label: "ช่วงวันที่", value: words }, ...sheet.figures }, notes: sheet.notes, page: tool.page };
+  return { ref, tool: name, from: range.from, to: range.to, figures: { range: { label: "ช่วงวันที่", value: words }, ...sheet.figures }, notes: sheet.notes, page: tool.page, open: range.to === context.today };
 }

@@ -10,7 +10,7 @@ const COMPARING = new RegExp(
     "(สูง|ต่ำ|มาก|น้อย|เยอะ|ดี|แย่|แพง|ถูก|เร็ว|ช้า|หนัก|เบา|บ่อย|คึกคัก|เงียบ|เหนือ|เก่ง|แรง|นิยม|ใหญ่|เล็ก|แน่น|คุ้ม)(กว่า|(ที่)?สุด|ขึ้น|ลง)",
     "เพิ่มขึ้น|ลดลง|(?<!รวม)เพิ่มจาก|ลดจาก|โตขึ้น|เติบโต|หดตัว|(?<!ข้อ)ตกลง(?!กัน|แชร์|กับ)|ร่วง|พุ่ง|ดิ่ง|กระโดด|แซง",
     "(?<![ก-๙])นำ(?=\\s|อยู่|หน้า)|รองลงมา|ถัดมา|รองจาก|ตามมาด้วย|อันดับ",
-    "เท่าเดิม|เท่ากัน|เท่ากับ|ไม่ต่าง|ไม่ตก|ไม่ได้(ตก|ลด|เพิ่ม|โต|ร่วง|พุ่ง|หาย)|ใกล้เคียงกัน|พอๆ ?กัน|พอ ๆ กัน|สูสี|คงที่|ทรงตัว",
+    "เท่าเดิม|เท่ากัน|เท่ากับ|ไม่ต่าง|ไม่ตก|ไม่ได้(น้อย|มาก|เยอะ|สูง|ต่ำ|ดี|แย่|ตก|ลด|เพิ่ม|โต|ร่วง|พุ่ง|หาย)|ใกล้เคียงกัน|พอๆ ?กัน|พอ ๆ กัน|สูสี|คงที่|ทรงตัว",
     "เป็นสองเท่า|เท่าตัว|ส่วนใหญ่|เกินครึ่ง|ครึ่งหนึ่ง|แนวโน้ม|ขาขึ้น|ขาลง|ต่างกัน(มาก|เยอะ|นิดเดียว|เล็กน้อย|ชัด)",
   ].join("|"),
   "g",
@@ -55,7 +55,7 @@ function fill(inside: string, readings: readonly Reading[], problems: string[]):
     problems.push(`${why}: ${inside}`);
     return "?";
   };
-  const m = inside.match(/^(pct|diff|div|sum|cmp|move|top|low|say):(.+)$/);
+  const m = inside.match(/^(pct|diff|div|sum|cmp|move|top|low|rank|say):(.+)$/);
   if (!m) {
     const one = cite(inside, readings, problems);
     return one ? show(one.figure.value, one.figure.unit) : "?";
@@ -84,15 +84,17 @@ function fill(inside: string, readings: readonly Reading[], problems: string[]):
 
 const few = (v: number[]): string => (Math.max(...v) < 10 ? FEW : "");
 const sameReading = (cited: Cited[]): boolean => new Set(cited.map((x) => x.reading.ref)).size === 1;
-/** "สมาชิกสะสมถึง 1 ธ.ค. 69" กับ "…ถึง 29 ธ.ค. 69" คือตัวเลขเดียวกันของคนละช่วง */
-const metric = (label: string): string => label.replace(/ \d{1,2} \S+ \d{2}$/, "");
+/** "สมาชิกสะสมถึง 1 ธ.ค. 69" กับ "…ถึง 29 ธ.ค. 69" และ "เฉลี่ยต่อวัน (6 วัน)" กับ "(30 วัน)" คือตัวเลขเดียวกันของคนละช่วง */
+const metric = (label: string): string => label.replace(/ถึง \d{1,2} \S+ \d{2}$| \(\d+ วัน\)$/, "");
+/** ยอดรวมของช่วงที่มีวันนี้ เทียบกับช่วงที่จบแล้ว จะดูน้อยกว่าจริง */
+const unfinished = (cited: Cited[], isTotal: boolean): string => (isTotal && new Set(cited.map((x) => Boolean(x.reading.open))).size > 1 ? " (ช่วงใหม่รวมวันนี้ที่ยังไม่จบวัน)" : "");
 const side = (cited: Cited[], i: number): string => {
   const x = cited[i];
-  const name = cited[0].figure.label === cited[1].figure.label ? "" : `${x.figure.label} `;
+  const name = metric(cited[0].figure.label) === metric(cited[1].figure.label) ? "" : `${x.figure.label} `;
   return `${name}${show(x.figure.value, x.figure.unit)}${sameReading(cited) ? "" : ` (${rangeOf(x.reading)})`}`;
 };
 
-/** วลีของ cmp / move / top / low และเงื่อนไขร่วมของการเทียบทุกแบบ */
+/** วลีของ cmp / move / top / low / rank และเงื่อนไขร่วมของการเทียบทุกแบบ */
 function compare(op: string, cited: Cited[], v: number[], unit: string, stop: (why: string) => string): string {
   if (cited.some((x) => x.figure.partial)) return "เทียบไม่ได้ เพราะข้อมูลไม่ครบช่วง";
   const same = sameReading(cited);
@@ -103,17 +105,22 @@ function compare(op: string, cited: Cited[], v: number[], unit: string, stop: (w
   if (op === "top" || op === "low") {
     const target = op === "top" ? Math.max(...v) : Math.min(...v);
     const names = cited.filter((x) => x.figure.value === target).map((x) => x.figure.label + (same ? "" : ` (${rangeOf(x.reading)})`));
-    return `${op === "top" ? "มากที่สุด" : "น้อยที่สุด"}ใน ${cited.length} อย่างที่เทียบคือ ${names.join(" และ ")} ${show(target, cited[0].figure.unit)}${few(v)}`;
+    return `${op === "top" ? "มากที่สุด" : "น้อยที่สุด"}ใน ${cited.length} อย่างที่เทียบคือ ${names.join(" และ ")} ${show(target, cited[0].figure.unit)}${unfinished(cited, isTotal)}${few(v)}`;
+  }
+  if (op === "rank") {
+    if (!same) return stop("rank ใช้กับตัวเลขของช่วงเดียวกัน");
+    const sorted = [...cited].sort((a, b) => (b.figure.value as number) - (a.figure.value as number));
+    return `เรียงจากมากไปน้อย: ${sorted.map((x) => `${x.figure.label} ${show(x.figure.value, x.figure.unit)}`).join(" · ")}${few(v)}`;
   }
   if (cited.length !== 2) return stop("เทียบได้ครั้งละสองตัว");
-  const heading = cited[0].figure.label === cited[1].figure.label ? `${cited[0].figure.label}: ` : "";
-  if (op === "cmp") return `${heading}${side(cited, 0)} ${v[0] > v[1] ? "มากกว่า" : v[0] < v[1] ? "น้อยกว่า" : "เท่ากับ"} ${side(cited, 1)}${few(v)}`;
+  const heading = metric(cited[0].figure.label) === metric(cited[1].figure.label) ? `${metric(cited[0].figure.label)}: ` : "";
+  if (op === "cmp") return `${heading}${side(cited, 0)} ${v[0] > v[1] ? "มากกว่า" : v[0] < v[1] ? "น้อยกว่า" : "เท่ากับ"} ${side(cited, 1)}${unfinished(cited, isTotal)}${few(v)}`;
   if (same) return stop("move ใช้กับสองช่วงเวลา ถ้าอยู่ช่วงเดียวกันให้ใช้ cmp");
   if (metric(cited[0].figure.label) !== metric(cited[1].figure.label)) return stop("move ต้องเป็นตัวเลขเดียวกันของสองช่วง");
   if (cited[0].reading.from < cited[1].reading.from) return stop("move ต้องใส่ช่วงใหม่ก่อน แล้วตามด้วยช่วงเก่า");
   const [now, before] = v;
   const change = now === before ? "ไม่เปลี่ยน" : `${now > before ? "เพิ่มขึ้น" : "ลดลง"}${before ? ` ${show(Math.abs((now - before) / before) * 100, "%")}` : ""}`;
-  return `${heading}${change} จาก ${side(cited, 1)} เป็น ${side(cited, 0)}${few(v)}`;
+  return `${heading}${change} จาก ${side(cited, 1)} เป็น ${side(cited, 0)}${unfinished(cited, isTotal)}${few(v)}`;
 }
 
 /** ข้อความที่ Claude พิมพ์เอง: เอาตัวอ้าง วันที่ และจำนวนวันออก เหลือเฉพาะที่ต้องตรวจ */

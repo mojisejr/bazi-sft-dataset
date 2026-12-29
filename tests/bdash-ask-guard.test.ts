@@ -46,6 +46,7 @@ describe("stops", () => {
     ["about the same", "สองช่วงพอๆ กัน"],
     ["most of them", "ส่วนใหญ่เป็นผู้หญิง"],
     ["has not fallen", "ยอดไม่ได้ตกค่ะ"],
+    ["not few, typed", "ยอดขายไม่ได้น้อยเมื่อเทียบกับแพ็กอื่น"],
     ["doubt first, claim after", "บอกไม่ได้ว่าทำไม\nแต่ยอดลดลง"],
     ["highest beside the lowest figure", "สูงสุด [[r6.baht_worst]]"],
     ["the old period first", "[[move:r2.total,r1.total]]"],
@@ -69,7 +70,21 @@ describe("passes and writes", () => {
     expect(text("[[move:r1.total,r2.total]]")).toBe("เงินเข้ารวมในแอป: เพิ่มขึ้น 10% จาก 1,689 บาท (2026-10-12 ถึง 2026-10-18) เป็น 1,858 บาท (2026-10-25 ถึง 2026-10-31)");
     expect(text("[[top:r1.total,r2.total]]")).toContain("มากที่สุดใน 2 อย่างที่เทียบคือ");
   });
+  it("ranks figures of one period", () => {
+    expect(text("[[rank:r1.few2,r1.payers,r1.few]]")).toBe("เรียงจากมากไปน้อย: คนจ่าย 13 คน · คนจ่าย 3 คน · คนซื้อซ้ำ 2 คน");
+    expect(problems("[[rank:r1.total,r2.total]]")).not.toEqual([]);
+  });
   it("compares the same running total on two dates", () => expect(text("[[move:r5.seen,r4.seen]]")).toContain("เพิ่มขึ้น 40%"));
+  it("compares averages over different numbers of days", () => {
+    const average = (days: number, value: number): Figure => ({ label: `สมัครใหม่เฉลี่ยต่อวัน (${days} วัน)`, value, unit: "คน/วัน" });
+    const readings = [reading("r1", "2026-12-23", "2026-12-29", { a: average(6, 12) }), reading("r2", "2026-11-23", "2026-12-22", { a: average(30, 10) })];
+    expect(checkAnswer("[[move:r1.a,r2.a]]", readings)).toMatchObject({ problems: [], text: expect.stringContaining("เพิ่มขึ้น 20%") });
+  });
+  it("says when a total still includes today", () => {
+    const today = { ...R[0], open: true };
+    expect(checkAnswer("[[cmp:r1.total,r2.total]]", [today, R[1]]).text).toContain("ยังไม่จบวัน");
+    expect(checkAnswer("[[cmp:r1.total,r2.total]]", R).text).not.toContain("ยังไม่จบวัน");
+  });
   it("compares one day with a daily average", () => expect(text("[[cmp:r6.baht_2026-12-25,r6.baht_avg]]")).toContain("มากกว่า"));
   it("refuses to compare a period that is not fully recorded", () => expect(text("[[move:r5.chat,r4.chat]]")).toBe("เทียบไม่ได้ เพราะข้อมูลไม่ครบช่วง"));
   it("warns when both numbers are small", () => expect(text("[[cmp:r1.few,r1.few2]]")).toContain("(จำนวนน้อย ยังสรุปไม่ได้)"));

@@ -9,7 +9,7 @@ export type Figure = {
 };
 
 /** ผลของเครื่องมือหนึ่งครั้ง · ref = ชื่อที่ Claude ใช้อ้างตัวเลข เช่น r1 */
-export type Reading = { ref: string; tool: string; from: string; to: string; figures: Record<string, Figure>; notes: string[]; page?: string };
+export type Reading = { ref: string; tool: string; from: string; to: string; figures: Record<string, Figure>; notes: string[]; page?: string; /** ช่วงนี้รวมวันนี้ที่ยังไม่จบ */ open?: boolean };
 
 export const slug = (s: string): string => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, "_");
 
