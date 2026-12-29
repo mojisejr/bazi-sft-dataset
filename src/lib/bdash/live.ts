@@ -51,7 +51,7 @@ const CACHE_MAX = 60;
 
 export class RangeTooHeavyError extends Error {}
 
-type Page = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports";
+type Page = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports" | "ask";
 
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
