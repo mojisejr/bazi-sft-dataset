@@ -16,7 +16,7 @@
 import { type OpenWebUiIntentClassification } from "@/features/open-webui/triage";
 import { type CalculatedStateValue, type RawInputValue } from "@/lib/bazi/schema-types";
 import { type TriageTimeframe } from "@/features/open-webui/triage";
-import { addDays, askedDates, bangkokToday, isoOf } from "@/features/open-webui/asked-dates";
+import { addDays, askedDates, bangkokToday, isoOf, thaiDate } from "@/features/open-webui/asked-dates";
 import { TOPIC_PATH } from "@/lib/bazi/topic-path";
 import { buildAlmanacDay } from "@/lib/bazi/almanac/almanac-engine";
 import { type LuckyHour } from "@/lib/bazi/almanac/types";
@@ -282,7 +282,7 @@ async function fetchPersonalDayCalendar(
   const renderOwnDay = (label: string, day: ManVsDayDay | undefined) => {
     if (!day || typeof day.overallPercent !== "number") return null;
     const hours = typeof day.date === "string" ? renderLuckyHours(day.date) : "";
-    return `${label} (${day.date}${day.weekday ? ` ${day.weekday}` : ""}${day.dayGanzhi ? ` ${day.dayGanzhi}` : ""}): เหมาะ ${day.overallPercent}%${day.grade ? ` เกรด ${day.grade}` : ""}${day.dayClash ? " · วันชงดิถี ควรระวังเป็นพิเศษ" : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
+    return `${label} (${thaiDate(String(day.date))}${day.weekday ? ` ${day.weekday}` : ""}${day.dayGanzhi ? ` ${day.dayGanzhi}` : ""}): เหมาะ ${day.overallPercent}%${day.grade ? ` เกรด ${day.grade}` : ""}${day.dayClash ? " · วันชงดิถี ควรระวังเป็นพิเศษ" : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
   };
   // วันที่ผู้ใช้ถามเจาะจง มาก่อนเสมอ ไม่ต้องติดโผวันเด่น — ไม่งั้นโมเดลหยิบเลขของวันอื่นหรือแต่งเลขเอง
   const askedLines = asked
@@ -301,6 +301,7 @@ async function fetchPersonalDayCalendar(
   for (let i = 0; i < months.length; i += 1) {
     const top = perMonth[i]
       .filter((d) => typeof d.overallPercent === "number")
+      .filter((d) => !d.date || d.date >= todayStr) // วันที่ผ่านไปแล้วเลือกไม่ได้ ("เดือนนี้เหลือวันไหนดี")
       .filter((d) => d.dayClash !== true) // วันชงดิถีเป็นวันระวังเสมอ ไม่ว่า % เท่าไร (เกณฑ์เดียวกับเล่ม Planner และหน้าเว็บ)
       .sort((a, b) => (b.overallPercent as number) - (a.overallPercent as number))
       .slice(0, i === 0 ? 5 : 3); // เดือนแรกเอา 5, เดือนถัดไปเอา 3
@@ -309,9 +310,9 @@ async function fetchPersonalDayCalendar(
     }
     const lines = top.map((d) => {
       const hours = typeof d.date === "string" ? renderLuckyHours(d.date) : "";
-      return `- ${d.date ?? d.dayOfMonth}${d.weekday ? ` (${d.weekday})` : ""}${d.dayGanzhi ? ` ${d.dayGanzhi}` : ""}: เหมาะ ${d.overallPercent}%${d.grade ? ` เกรด ${d.grade}` : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
+      return `- ${d.date ? thaiDate(d.date) : d.dayOfMonth}${d.weekday ? ` (${d.weekday})` : ""}${d.dayGanzhi ? ` ${d.dayGanzhi}` : ""}: เหมาะ ${d.overallPercent}%${d.grade ? ` เกรด ${d.grade}` : ""}${hours ? ` · ยามมงคล: ${hours}` : ""}`;
     });
-    sections.push([`เดือน ${months[i]}${monthNote(months[i])} — วันเด่นเรียงจากคะแนนสูงสุด:`, ...lines].join("\n"));
+    sections.push([`เดือน${thaiDate(months[i])}${monthNote(months[i])} — วันเด่นเรียงจากคะแนนสูงสุด:`, ...lines].join("\n"));
   }
 
   if (!sections.length) {

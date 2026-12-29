@@ -1,4 +1,4 @@
-import { bangkokToday, isoOf } from "@/features/open-webui/asked-dates";
+import { addDays, bangkokToday, isoOf, thaiDate } from "@/features/open-webui/asked-dates";
 import { fengshuiAnswerBlock, siamsiAnswerBlock, tarotAnswerBlock } from "@/features/open-webui/card-blocks";
 import { GoogleGenAI } from "@google/genai";
 
@@ -438,7 +438,7 @@ export function getOpenWebUiGeminiConfig(
 
 function formatConsultBirthContext(rawInput: RawInputValue) {
   return [
-    `- Birth date: ${rawInput.birthDate}`,
+    `- Birth date: ${thaiDate(rawInput.birthDate)}`,
     `- Birth time: ${rawInput.birthTime}`,
     `- Gender: ${rawInput.gender}`,
     `- Province: ${rawInput.province}`,
@@ -453,9 +453,14 @@ function formatSystemClockLine(now: Date) {
     dateStyle: "full",
     timeStyle: "short",
   });
-  const isoDate = isoOf(bangkokToday(now)); // วันไทย ให้ตรงกับวันที่ในบรรทัดเดียวกัน (toISOString = วัน UTC)
+  const today = bangkokToday(now); // วันไทย ให้ตรงกับวันที่ในบรรทัดเดียวกัน (toISOString = วัน UTC)
+  const month = (iso: string) => thaiDate(iso.slice(0, 7));
+  const thisYear = today.y + 543;
 
-  return `[เวลาปัจจุบันของระบบ]: ${formatted} (ISO: ${isoDate})`;
+  return [
+    `[เวลาปัจจุบันของระบบ]: ${formatted}`,
+    `เดือนนี้ = ${month(isoOf(today))} · เดือนหน้า = ${month(isoOf(addDays({ ...today, d: 1 }, 31)))} · ปีที่แล้ว = ${thisYear - 1} · ปีนี้ = ${thisYear} · ปีหน้า = ${thisYear + 1} (พ.ศ. ทั้งหมด). วันเดือนปีที่แนบมาเป็น พ.ศ. แล้ว ให้ยกไปใช้ตรง ๆ ห้ามแปลงหรือเดาปีเอง.`,
+  ].join("\n");
 }
 
 export function buildOpenWebUiGeminiPromptPayload(

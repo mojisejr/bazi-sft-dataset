@@ -268,7 +268,10 @@ describe("buildOpenWebUiGeminiPromptPayload", () => {
     const payload = buildOpenWebUiGeminiPromptPayload({ ...readyChatInput, now: FIXED_NOW });
 
     expect(payload.userPrompt).toContain("[เวลาปัจจุบันของระบบ]");
-    expect(payload.userPrompt).toContain("ISO: 2026-05-31");
+    // ปีเป็น พ.ศ. ล้วน — ส่ง ค.ศ. ไปแล้วโมเดลแปลงเองผิด ("เดือนหน้า" กลายเป็นปี 2567)
+    expect(payload.userPrompt).toContain("เดือนนี้ = พฤษภาคม 2569 · เดือนหน้า = มิถุนายน 2569");
+    expect(payload.userPrompt).toContain("ปีนี้ = 2569 · ปีหน้า = 2570");
+    expect(payload.userPrompt).not.toMatch(/2026/);
   });
 
   test("injects the routed intent summary when the phase 7 router already classified the request", () => {

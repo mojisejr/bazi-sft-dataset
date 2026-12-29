@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createManVsDayHandler } from "@/app/api/bazi/man-vs-day/route";
 import { calculateBaziStateFromRawInput } from "@/features/bazi-math/bazi-engine-adapter";
 import { skillScoreTopic } from "@/features/open-webui/chat-routing";
+import { thaiDate } from "@/features/open-webui/asked-dates";
 import { fetchGroundedReading } from "@/features/open-webui/reading-bridge";
 import { formatSkillScores } from "@/features/open-webui/score-facts";
 import { normalizeTriageDraft } from "@/features/open-webui/triage";
@@ -85,12 +86,12 @@ describe("day scores in the chat", () => {
   test("a clash day is told as a caution day and is not among the good days", async () => {
     const person = { birthDate: "1980-04-05", birthTime: "08:58", gender: "male", province: "Bangkok" } as RawInputValue;
     const text = (await ask(person, "11 มกราคม 2570 ดีไหม"))!;
-    expect(text).toMatch(/วันที่ถาม \(2027-01-11[^)]*\): เหมาะ 58%.*วันชงดิถี/);
+    expect(text).toMatch(/วันที่ถาม \(11 มกราคม 2570[^)]*\): เหมาะ 58%.*วันชงดิถี/);
     const res = await handler(new Request("http://localhost/x", { method: "POST", body: JSON.stringify({ person, month: "2027-01" }) }));
     const { days } = (await res.json()) as { days: { date: string; dayClash?: boolean }[] };
-    const clash = days.filter((d) => d.dayClash).map((d) => d.date);
-    expect(clash).toContain("2027-01-11");
-    const good = [...text.matchAll(/^- (\d{4}-\d\d-\d\d)/gm)].map((m) => m[1]);
+    const clash = days.filter((d) => d.dayClash).map((d) => thaiDate(d.date));
+    expect(clash).toContain("11 มกราคม 2570");
+    const good = [...text.matchAll(/^- (\d+ [ก-๙]+ \d{4})/gm)].map((m) => m[1]);
     expect(good.length).toBeGreaterThan(0);
     expect(good.filter((d) => clash.includes(d))).toEqual([]);
   }, 60000);

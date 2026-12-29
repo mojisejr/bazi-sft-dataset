@@ -29,6 +29,11 @@ describe("chat knowledge (ความรู้ซินแสในแชท �
     expect(retrieveChatKnowledge("หิวข้าวจัง")).toBeNull();
     expect(retrieveChatKnowledge("เมื่อยขาทำไง")).toBeNull();
     expect(retrieveChatKnowledge("วันนี้อากาศดี")).toBeNull();
+    // ถามจังหวะเวลาของตัวเอง ไม่ใช่ถามเรื่องเทศกาลเดือน 7
+    expect(retrieveChatKnowledge("เดือนหน้า ทำอะไร ดี")).toBeNull();
+    expect(retrieveChatKnowledge("เดือนนี้เหลือวันไหนดี")).toBeNull();
+    expect(retrieveChatKnowledge("ปีหน้าการงานเป็นยังไง")).toBeNull();
+    expect(retrieveChatKnowledge("เดือน 7 ห้ามทำอะไร")).toContain("เดือน 7");
   });
 
   test("บทความยาวถูกตัดไม่ให้ prompt บวม (<= ~4600 ตัวอักษร)", () => {
