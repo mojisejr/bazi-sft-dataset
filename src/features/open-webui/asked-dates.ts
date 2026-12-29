@@ -55,6 +55,22 @@ export function isoOf({ y, m, d }: CivilDate): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
+const THAI_MONTHS = [
+  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
+];
+
+/**
+ * "2027-01-18" → "18 มกราคม 2570" · "2027-01" → "มกราคม 2570".
+ * ทุกวันที่ที่ส่งให้โมเดลต้องผ่านตัวนี้: ส่ง ค.ศ. ไปแล้วโมเดลแปลงเป็น พ.ศ. เองผิด (ซินแสนุ้ย 2026-12-29:
+ * ถาม "เดือนหน้า" แล้วเสี่ยวมู่ตอบ "มกราคม 2567").
+ */
+export function thaiDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !THAI_MONTHS[m - 1]) return iso;
+  return `${d ? `${d} ` : ""}${THAI_MONTHS[m - 1]} ${y + 543}`;
+}
+
 export function addDays({ y, m, d }: CivilDate, days: number): CivilDate {
   const t = new Date(Date.UTC(y, m - 1, d + days));
   return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };

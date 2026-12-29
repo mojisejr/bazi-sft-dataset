@@ -1,5 +1,6 @@
-import { bangkokToday, isoOf } from "@/features/open-webui/asked-dates";
+import { addDays, bangkokToday, isoOf, thaiDate } from "@/features/open-webui/asked-dates";
 import { fengshuiAnswerBlock, siamsiAnswerBlock, tarotAnswerBlock } from "@/features/open-webui/card-blocks";
+import { ABUSE_SAFETY_BLOCK, isAbuseMessage, lifeCounselBlock } from "@/features/open-webui/life-counsel-block";
 import { GoogleGenAI } from "@google/genai";
 
 import { type ChatRunnerSuccess, type NormalizedChatMessage } from "@/features/open-webui/chat-runner";
@@ -322,6 +323,8 @@ export type OpenWebUiGeminiExecutionContext = {
    * คำถามเข้าเงื่อนไข keyword; มีค่าแล้วให้ตอบจากก้อนนี้ได้เลย (ไม่ถูกปัดเป็น off-topic)
    */
   staticKnowledge?: string | null;
+  /** ใบจากต้นไม้ความรู้สำหรับปลอบใจ/ให้ทางออก (เต๋า/พุทธ/mindset) — มีค่า = เข้าโหมดให้คำปรึกษา */
+  lifeCounsel?: string | null;
   /**
    * true = แนบข้อมูล "วันดีเดือนนี้" จริง (man-vs-day/流日 เฉพาะบุคคล) มาแล้ว → อย่าเปิด honest-precision
    * reframe ที่ห้ามพูดวันรายวัน ไม่งั้นจะกดคำตอบวันจริงทิ้ง (คำถาม "เดือนนี้วันไหนดีสุด")
@@ -438,7 +441,7 @@ export function getOpenWebUiGeminiConfig(
 
 function formatConsultBirthContext(rawInput: RawInputValue) {
   return [
-    `- Birth date: ${rawInput.birthDate}`,
+    `- Birth date: ${thaiDate(rawInput.birthDate)}`,
     `- Birth time: ${rawInput.birthTime}`,
     `- Gender: ${rawInput.gender}`,
     `- Province: ${rawInput.province}`,
@@ -453,9 +456,14 @@ function formatSystemClockLine(now: Date) {
     dateStyle: "full",
     timeStyle: "short",
   });
-  const isoDate = isoOf(bangkokToday(now)); // วันไทย ให้ตรงกับวันที่ในบรรทัดเดียวกัน (toISOString = วัน UTC)
+  const today = bangkokToday(now); // วันไทย ให้ตรงกับวันที่ในบรรทัดเดียวกัน (toISOString = วัน UTC)
+  const month = (iso: string) => thaiDate(iso.slice(0, 7));
+  const thisYear = today.y + 543;
 
-  return `[เวลาปัจจุบันของระบบ]: ${formatted} (ISO: ${isoDate})`;
+  return [
+    `[เวลาปัจจุบันของระบบ]: ${formatted}`,
+    `เดือนนี้ = ${month(isoOf(today))} · เดือนหน้า = ${month(isoOf(addDays({ ...today, d: 1 }, 31)))} · ปีที่แล้ว = ${thisYear - 1} · ปีนี้ = ${thisYear} · ปีหน้า = ${thisYear + 1} (พ.ศ. ทั้งหมด). วันเดือนปีที่แนบมาเป็น พ.ศ. แล้ว ให้ยกไปใช้ตรง ๆ ห้ามแปลงหรือเดาปีเอง.`,
+  ].join("\n");
 }
 
 export function buildOpenWebUiGeminiPromptPayload(
@@ -479,6 +487,9 @@ export function buildOpenWebUiGeminiPromptPayload(
   const chartFacts = input.executionContext?.chartFacts ?? null;
   const baziMissingFields = input.executionContext?.baziMissingFields ?? [];
   const staticKnowledge = input.executionContext?.staticKnowledge ?? null;
+  // ต้นไม้ความรู้ (ซินแสนุ้ย 2026-12-23): เรื่องทุกข์ใจ/ขอทางออก → ปลอบใจ + แนะนำด้วยเต๋า/พุทธ/mindset
+  const abuse = isAbuseMessage(input.latestUserMessage?.content) && !isCrisisMessage(input.latestUserMessage?.content);
+  const lifeCounsel = abuse || isCrisisMessage(input.latestUserMessage?.content) ? null : input.executionContext?.lifeCounsel || null;
   const rawHasDailyGoodDayData = input.executionContext?.hasDailyGoodDayData ?? false;
   // ภาวะเปราะบาง: ปิดโหมดทำนายวัน/ยาม ไม่ให้ข้อมูลปฏิทินไปกลบการช่วยเหลือ
   const crisis = isCrisisMessage(input.latestUserMessage?.content);
@@ -514,7 +525,7 @@ export function buildOpenWebUiGeminiPromptPayload(
   const hasDailyGoodDayData = rawHasDailyGoodDayData && !crisis;
   // มีความรู้เสริมจากซินแสแนบมา = คำถามนี้อยู่ในขอบเขตที่ซินแสให้ตอบ ห้ามปัดเป็น off-topic
   // card_reading/ฮวงจุ้ย ตอบด้วยไพ่ ไม่เข้า off-topic/non-bazi-bypass
-  const isOffTopic = topicId === "off_topic" && !staticKnowledge && !hasAnyCardData && !hasPhoneData && !hasHouseData && !hasDreamData;
+  const isOffTopic = topicId === "off_topic" && !staticKnowledge && !lifeCounsel && !hasAnyCardData && !hasPhoneData && !hasHouseData && !hasDreamData;
   const consultMode = intentClassification?.requiresBaziConsult
     ? baziConsult?.truthPacket
       ? "bazi_consult"
@@ -574,6 +585,7 @@ export function buildOpenWebUiGeminiPromptPayload(
       crisis
         ? "⛑️ สัญญาณภาวะเปราะบาง/อยากทำร้ายตัวเอง: ห้ามตอบด้วยวันมงคล/ฤกษ์/ยาม/ตัวเลข หรือทำนายดวงดี-ร้าย. ให้ตอบแบบห่วงใย รับฟัง ไม่ตัดสิน + ให้สายด่วนสุขภาพจิต 1323 (24 ชม.) หรือสะมาริตันส์ 02-113-6789 (ฉุกเฉิน 1669) และชวนให้คุยกับคนที่ไว้ใจ/ผู้เชี่ยวชาญ."
         : null,
+      abuse ? ABUSE_SAFETY_BLOCK : null,
       hasPhoneData && !crisis
         ? [
           "ผู้ใช้ถามเรื่อง \"เบอร์โทร\" — เป็นวิชาเลขศาสตร์ (ไม่ใช่ปาจื่อ). ระบบถอดเลขศาสตร์ของเบอร์นี้มาให้แล้ว. **ห้ามขึ้นดวง/มโนธาตุ-ปีจร** ตอบจากผลถอดนี้เท่านั้น:",
@@ -643,8 +655,12 @@ export function buildOpenWebUiGeminiPromptPayload(
             "วิธีตอบแบบซินแส:",
             "- ข้อเท็จจริงเฉพาะดวง (ธาตุ/ปี/อายุ/สัญลักษณ์/อักษรจีน/ทิศ/สี/อาชีพ/คำทำนาย) ต้องมาจากผลวินิจฉัยด้านบน ห้ามแต่งใหม่. ส่วนวิธีอธิบาย ความอบอุ่น อุปมา พูดได้เต็มที่.",
             "- ฟันธงตอบคำถามตรงๆ เป็นข้อสรุปจากดวง ไม่ใช่ \"สรุปผลอ่าน\" และไม่เล่าผลอ่านทั้งบท",
-            "- สั้น กระชับ ไม่กี่ประโยค ตรงประเด็นที่ถาม — ห้ามใส่หัวข้อรายงาน ห้ามดั้มผลอ่านลงมาหมด",
-            "- อิงหลักสำนักตรงไปตรงมา ไม่อ้อมค้อม ไม่ปลอบใจลอยๆ ไม่ใช่คำตอบเชิงจิตวิทยา",
+            ...(lifeCounsel
+              ? ["- ใช้ผลอ่านนี้เฉพาะย่อหน้าทางดวง (1-3 ประโยค) — รูปแบบทั้งคำตอบให้ทำตามโหมดให้คำปรึกษาด้านล่าง ห้ามดั้มผลอ่านลงมาหมด"]
+              : [
+                "- สั้น กระชับ ไม่กี่ประโยค ตรงประเด็นที่ถาม — ห้ามใส่หัวข้อรายงาน ห้ามดั้มผลอ่านลงมาหมด",
+                "- อิงหลักสำนักตรงไปตรงมา ไม่อ้อมค้อม ไม่ปลอบใจลอยๆ ไม่ใช่คำตอบเชิงจิตวิทยา",
+              ]),
             "- ห้ามเพิ่มคำทำนายที่ไม่มีในผลอ่าน และห้ามเปลี่ยน/ตัดสัญลักษณ์ ธาตุ ยาม หรืออักษรจีน",
             "- ถ้าผลอ่านไม่ครอบคลุมสิ่งที่ถาม ให้บอกตรงๆ ว่าข้อมูลไม่พอ ห้ามแต่งเพิ่ม",
           ].join("\n"),
@@ -656,6 +672,12 @@ export function buildOpenWebUiGeminiPromptPayload(
           staticKnowledge,
           "ถ้าคำถามพาดพิงสีกระเป๋า/ธาตุเฉพาะดวง และไม่มีผลวินิจฉัย engine แนบมา ให้แนะนำภาพรวมจากก้อนความรู้นี้ แล้วชวนให้ดูดวงเพื่อเลือกสีที่ถูกโฉลกเฉพาะตัว",
         ].join("\n")
+        : null,
+      lifeCounsel
+        ? lifeCounselBlock(lifeCounsel, {
+          hasChart: Boolean(baziConsult?.truthPacket),
+          hasCards: hasCardReadingData || hasTarotData || hasDrawnCardData,
+        })
         : null,
       hasDailyGoodDayData
         ? "มีปฏิทินดวงเฉพาะบุคคล (วันจริง 流日 + ยามมงคล 時辰) แนบมาในผลอ่านแล้ว. ให้ฟันธงเจาะจงถึง \"วันที่จริง\" และ \"ช่วงเวลาในวัน\" (เช้า/สาย/บ่าย/เย็น/ค่ำ/ดึก พร้อมเวลาเป็นโมง) ตามข้อมูลนั้นตรงๆ. ห้ามตอบกว้างเป็นแค่ 'ช่วงอายุ/วัยจร' หรือเลี่ยงว่าเจาะจงวันไม่ได้ ทั้งที่มีข้อมูลวันจริงอยู่."
@@ -722,7 +744,8 @@ export async function generateGeminiAssistantReply(
         maxOutputTokens: OPEN_WEBUI_MAX_OUTPUT_TOKENS,
       },
     });
-    const text = response.text?.trim();
+    // โมเดลชอบปิดท้ายซ้ำ ("นะครับครับ" / "ครับนะครับ") → เหลือคำเดียว
+    const text = response.text?.trim().replace(/((?:นะ)?(?:ครับ|ค่ะ|คะ))(?:(?:นะ)?(?:ครับ|ค่ะ|คะ))+/g, "$1");
 
     if (!text) {
       throw new OpenWebUiGeminiError(

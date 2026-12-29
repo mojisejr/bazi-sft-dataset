@@ -42,5 +42,24 @@ export function shouldReadDays(message: string | null | undefined, topicId: stri
   return topicId === "card_reading" || topicId === "off_topic" || topicId === "chit_chat";
 }
 
+// ชื่อแถบสกิลบนหน้า "ดวงของฉัน" → บทที่ตอบเรื่องนั้น
+const SKILL_TOPICS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/สกิล\s?(?:การ)?(?:เรียกทรัพย์|เงิน|ทรัพย์)/, "wealth_and_investment"],
+  [/ตัวท[็๊]?อป|สกิล\s?(?:การ)?งาน/, "career_potential"],
+  [/สกิล\s?(?:อินฟลู|เพื่อน)/, "friends_foes"],
+  [/สกิล\s?(?:การ)?เรียน/, "education"],
+  [/สกิล(?:ของ)?(?:ผม|ฉัน|หนู|เรา|ดิฉัน)|คะแนนสกิล|แถบสกิล/, "chart_foundation"],
+];
+
+/**
+ * The chart topic for a question about the member's own skill bars, when triage filed it away from the chart
+ * (the bar names are the app's own words, so the model may read them as small talk). null = leave triage alone.
+ */
+export function skillScoreTopic(message: string | null | undefined, topicId: string): string | null {
+  if (typeof message !== "string" || EXPLICIT_CARDS_RE.test(message)) return null;
+  if (topicId !== "card_reading" && topicId !== "off_topic" && topicId !== "chit_chat") return null;
+  return SKILL_TOPICS.find(([re]) => re.test(message))?.[1] ?? null;
+}
+
 /** the chart topic that answers "which day" with real days (reading-bridge sends it to the time seam) */
 export const DAY_CHOICE_TOPIC_ID = "turning_points";

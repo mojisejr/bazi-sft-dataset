@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { type ChatRunnerSuccess, type NormalizedChatMessage } from "@/features/open-webui/chat-runner";
 import { RawInputSchema, type RawInputValue } from "@/lib/bazi/schema-types";
+import { TREE_BRANCHES, type TreeBranch } from "@/lib/bazi/knowledge-tree/types";
 import { TOPIC_PATH } from "@/lib/bazi/topic-path";
 import { getGeminiApiKey } from "@/lib/env";
 import { genAiClientOptions } from "@/lib/llm-timeout";
@@ -109,6 +110,9 @@ export type OpenWebUiBaziExtraction = {
   rawInput: RawInputValue | null;
 };
 
+/** เรื่องชีวิต: กิ่งความรู้ที่ใช้ตอบ + ต้องปลอบใจไหม + คำหลักคิดไว้ค้นต้นไม้ (ซินแสนุ้ย 2026-12-23) */
+export type OpenWebUiLifeRouting = { branch: TreeBranch | null; counsel: boolean; keywords: string[] };
+
 // ───────────────────────────── Unified triage result ───────────────────────────────────────────
 export type OpenWebUiTriageResult = {
   /** One of the 15 reading topic ids, or "off_topic" / "chit_chat". */
@@ -119,6 +123,8 @@ export type OpenWebUiTriageResult = {
   extraction: OpenWebUiBaziExtraction;
   /** Coarse-domain classification for downstream back-compat (truth-packet, adapter). */
   classification: OpenWebUiIntentClassification;
+  /** กิ่งต้นไม้ความรู้ที่คำถามนี้เข้า (ไม่มี = โมเดลไม่ได้ส่งมา) */
+  life?: OpenWebUiLifeRouting;
   /** โทเคน+โมเดลของการเรียก triage — ไว้ log ต้นทุน (route เป็นผู้บันทึก) */
   usage?: { model: string; inTokens: number; outTokens: number };
 };
@@ -145,6 +151,10 @@ const OpenWebUiTriageDraftSchema = z.object({
   birthTime: nullableTrimmedString,
   gender: nullableTrimmedString,
   province: nullableTrimmedString,
+  // เสริมคำตอบเท่านั้น — ค่าแปลก/ไม่ส่งมา ต้องไม่ทำให้ทั้งแชทล้ม
+  lifeBranch: z.enum(TREE_BRANCHES).nullish().catch(null),
+  needsCounsel: z.boolean().nullish().catch(false),
+  lifeKeywords: z.array(z.string()).nullish().catch(null),
 });
 
 type OpenWebUiTriageDraft = z.infer<typeof OpenWebUiTriageDraftSchema>;
@@ -160,6 +170,9 @@ const OPEN_WEBUI_TRIAGE_JSON_SCHEMA = {
     "birthTime",
     "gender",
     "province",
+    "lifeBranch",
+    "needsCounsel",
+    "lifeKeywords",
   ],
   additionalProperties: false,
   properties: {
@@ -171,6 +184,9 @@ const OPEN_WEBUI_TRIAGE_JSON_SCHEMA = {
     birthTime: { type: ["string", "null"] },
     gender: { type: ["string", "null"] },
     province: { type: ["string", "null"] },
+    lifeBranch: { type: ["string", "null"], enum: [...TREE_BRANCHES, null] },
+    needsCounsel: { type: "boolean" },
+    lifeKeywords: { type: "array", items: { type: "string" }, maxItems: 8 },
   },
 } as const;
 
@@ -308,6 +324,11 @@ export function buildOpenWebUiTriagePromptPayload(
       "gender = the user's stated gender exactly (e.g. 'ชาย','หญิง','male','female').",
       "province = Thai province as written; do not append 'จังหวัด'.",
       "",
+      "## life knowledge — which branch of the teacher's knowledge tree helps this person (independent of topicId):",
+      "lifeBranch: love=คู่รัก/ครอบครัว/ลูก/เพื่อน, work=งาน/ธุรกิจ/เจ้านาย, money=เงิน/หนี้/ใช้จ่าย, health=สุขภาพกาย/การพักผ่อน, mind=เครียด/เศร้า/กังวล/หมดไฟ/แผลใจ, self=นิสัย/วินัย/ความมั่นใจ/เป้าหมาย/เริ่มใหม่, dharma=กรรม/บุญ/ธรรมะ/เต๋า/ปล่อยวาง, home=บ้าน/ความเป็นระเบียบ, sinsae=ดวงเปลี่ยนได้ไหม/วิถีซินแส. null when none fits.",
+      "needsCounsel=true ONLY when the user shares distress/hurt/worry about their own life, or asks how to cope with / get through a life problem. false for plain fortune questions (การเงินเดือนหน้าเป็นยังไง, เนื้อคู่เมื่อไหร่), colours, dates, numbers, cards, dreams, greetings.",
+      "lifeKeywords: when needsCounsel=true, 4-8 short Thai words naming the ideas that would help this person, not the event itself (e.g. ปล่อยวาง, ให้อภัย, สติ, คุณค่าในตัวเอง, เริ่มใหม่, วินัยการเงิน). Otherwise [].",
+      "",
       "confidence = your certainty (0..1) in the topicId routing.",
     ].join("\n"),
     userPrompt: [
@@ -350,9 +371,12 @@ function createTriageGenerateContent(config: OpenWebUiTriageConfig): GeminiTriag
   return async (request) => ai.models.generateContent(request);
 }
 
+/** วันเกิดที่ระบบมีอยู่แล้ว — timeUnknown = birthTime เป็นยามสมมุติ 12:00 ไม่ใช่เวลาเกิดจริง */
+export type KnownBirth = Partial<OpenWebUiBaziExtraction["fields"]> & { timeUnknown?: boolean };
+
 function mergeBirthFields(
   draft: OpenWebUiTriageDraft,
-  existing?: Partial<OpenWebUiBaziExtraction["fields"]>,
+  existing?: KnownBirth,
 ): OpenWebUiBaziExtraction["fields"] {
   const pick = (key: BaziExtractionFieldKey) => {
     const drafted = draft[key];
@@ -382,6 +406,7 @@ function mergeBirthFields(
 
 export function buildBaziExtractionResult(
   fields: OpenWebUiBaziExtraction["fields"],
+  timeUnknown = false,
 ): OpenWebUiBaziExtraction {
   const missingFields = BAZI_EXTRACTION_FIELD_KEYS.filter((key) => fields[key] === null);
   const isComplete = missingFields.length === 0;
@@ -393,6 +418,7 @@ export function buildBaziExtractionResult(
       birthTime: fields.birthTime,
       gender: fields.gender,
       province: fields.province,
+      ...(timeUnknown ? { timeUnknown: true } : {}),
     });
   }
 
@@ -402,12 +428,16 @@ export function buildBaziExtractionResult(
 // Normalize the raw model draft into the coherent unified result (consult flag follows topicId).
 export function normalizeTriageDraft(
   draft: OpenWebUiTriageDraft,
-  existing?: Partial<OpenWebUiBaziExtraction["fields"]>,
+  existing?: KnownBirth,
 ): OpenWebUiTriageResult {
   const isReadingTopic =
     draft.topicId !== "off_topic" && draft.topicId !== "chit_chat" && draft.topicId !== "card_reading";
   const requiresBaziConsult = isReadingTopic && draft.requiresBaziConsult !== false;
-  const extraction = buildBaziExtractionResult(mergeBirthFields(draft, existing));
+  const extraction = buildBaziExtractionResult(
+    mergeBirthFields(draft, existing),
+    // ผู้ใช้เพิ่งบอกเวลาเกิดในแชต = รู้เวลาแล้ว
+    existing?.timeUnknown === true && draft.birthTime === null,
+  );
   const domain: OpenWebUiTruthPacketDomain = isReadingTopic
     ? topicIdToDomain(draft.topicId)
     : "chit_chat";
@@ -423,6 +453,15 @@ export function normalizeTriageDraft(
       requiresBaziConsult,
       confidence: draft.confidence,
     },
+    ...(draft.lifeBranch || draft.needsCounsel
+      ? {
+        life: {
+          branch: draft.lifeBranch ?? null,
+          counsel: draft.needsCounsel ?? false,
+          keywords: (draft.lifeKeywords ?? []).map((k) => k.trim().slice(0, 40)).filter(Boolean).slice(0, 8),
+        },
+      }
+      : {}),
   };
 }
 
@@ -431,7 +470,7 @@ export async function runOpenWebUiTriage(
   options: {
     env?: Partial<NodeJS.ProcessEnv>;
     generateContent?: GeminiTriageGenerateContent;
-    existing?: Partial<OpenWebUiBaziExtraction["fields"]>;
+    existing?: KnownBirth;
   } = {},
 ): Promise<OpenWebUiTriageResult> {
   const config = getOpenWebUiTriageConfig(options.env);

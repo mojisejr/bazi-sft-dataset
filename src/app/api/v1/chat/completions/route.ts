@@ -3,6 +3,7 @@ import { validateApiToken } from "@/features/open-webui/api-guard";
 import { type ChatRunnerSuccess, runChatPipeline } from "@/features/open-webui/chat-runner";
 import {
   generateGeminiAssistantReply,
+  isCrisisMessage,
   isHonestPrecisionReframe,
   isOtherChartRequest,
   wantsCardReading,
@@ -16,7 +17,8 @@ import {
   OpenWebUiGeminiError,
 } from "@/features/open-webui/gemini-adapter";
 import { readHouseNumber, readPhoneNumber, type HouseNumberReading, type PhoneReading } from "@/lib/bazi/phone-number";
-import { DAY_CHOICE_TOPIC_ID, extractThaiPhone, shouldReadDays } from "@/features/open-webui/chat-routing";
+import { DAY_CHOICE_TOPIC_ID, extractThaiPhone, shouldReadDays, skillScoreTopic } from "@/features/open-webui/chat-routing";
+import { formatSkillScores } from "@/features/open-webui/score-facts";
 import { readDream, type DreamReading } from "@/lib/bazi/dream/engine";
 import { readHoneycomb, detectLuckyCombos, type HoneycombReading } from "@/lib/bazi/honeycomb/pyramid";
 import phoneDigitJson from "@/lib/bazi/data/phone/phone-digit-meanings.json";
@@ -38,6 +40,8 @@ import {
 } from "@/features/open-webui/triage";
 import { stringifyOpenWebUiTruthPacket } from "@/features/open-webui/truth-packet";
 import { fetchGroundedReading, resolveGroundingTopicId, needsPersonalDayCalendar, isValidTopicId } from "@/features/open-webui/reading-bridge";
+import { isLifeCounsel, resolveLifeKnowledge, routeForCounsel } from "@/features/open-webui/life-counsel";
+import { isAbuseMessage } from "@/features/open-webui/life-counsel-block";
 import { resolveStaticKnowledge } from "@/features/open-webui/static-knowledge";
 import { retrieveChatKnowledge } from "@/lib/bazi/chat-knowledge/retrieve";
 import { RawInputSchema, type RawInputValue } from "@/lib/bazi/schema-types";
@@ -321,7 +325,8 @@ function formatChartFacts(state: BaziStatePayload | null | undefined): string | 
     "ผังดวงจริง (อ้างหลักวิชาได้ ห้ามกุเสาใหม่):",
     `- เสาสี่: ปี ${gz(fp.year)} · เดือน ${gz(fp.month)} · วัน ${gz(fp.day)} · ยาม ${gz(fp.hour)}`,
     `- ดิถี(日主)=${dayMaster}; วิมานคู่ครอง(日支)=${fp.day.branch}; วิมานบุตร(時柱)=${gz(fp.hour)}${hourHidden}`,
-  ].join("\n");
+    formatSkillScores(state),
+  ].filter(Boolean).join("\n");
 }
 
 // เพศตรงข้ามของผู้ใช้ (เดาให้ personB เมื่อไม่ได้ระบุ — เพศแทบไม่กระทบการเทียบเสาในดวงคู่).
@@ -476,6 +481,7 @@ export async function POST(req: Request) {
         birthTime: result.baziConsult.rawInput.birthTime,
         gender: result.baziConsult.rawInput.gender,
         province: result.baziConsult.rawInput.province,
+        timeUnknown: result.baziConsult.rawInput.timeUnknown,
       }
       : undefined;
 
@@ -555,6 +561,35 @@ export async function POST(req: Request) {
       triage.classification.intent = topicIdToDomain(DAY_CHOICE_TOPIC_ID);
     }
 
+    // ถามคะแนนสกิลของตัวเอง ("สกิลอินฟลูกี่เปอร์เซ็นต์") → ตอบจากดวง เลขเดียวกับหน้า ดวงของฉัน
+    const skillTopic = isFengshui || isGuidance ? null : skillScoreTopic(result.latestUserMessage.content, triage.topicId);
+    if (isValidTopicId(skillTopic)) {
+      console.log("[open-webui] skill score reclaims from", { was: triage.topicId });
+      triage.topicId = skillTopic;
+      triage.requiresBaziConsult = true;
+      triage.classification.requiresBaziConsult = true;
+      triage.classification.intent = topicIdToDomain(skillTopic);
+    }
+
+    // ต้นไม้ความรู้ (ซินแสนุ้ย 2026-12-23): ทุกข์ใจ/ขอทางออก → ปลอบใจ + เต๋า/พุทธ/mindset. เรื่องที่มีวิชาตอบเฉพาะ
+    // (สถานที่/เบอร์/บ้านเลขที่/ฝัน/เลือกวัน) และภาวะเปราะบาง (มีบล็อกสายด่วนของตัวเอง) ไม่เข้าโหมดนี้
+    const question = result.latestUserMessage.content;
+    const crisis = isCrisisMessage(question);
+    const abuse = !crisis && isAbuseMessage(question);
+    if (abuse) {
+      // ถูกทำร้าย → ตอบเรื่องความปลอดภัยอย่างเดียว ไม่ขึ้นดวง ไม่จั่วไพ่
+      triage.topicId = "chit_chat";
+      triage.requiresBaziConsult = false;
+      triage.classification.requiresBaziConsult = false;
+    }
+    const treeAllowed =
+      !crisis && !abuse && !isFengshui && !wantsPhoneNumber(question) && !wantsHouseNumber(question) &&
+      !wantsDream(question) && !shouldReadDays(question, triage.topicId);
+    const counsel = treeAllowed && isLifeCounsel(question, triage);
+    if (counsel) {
+      routeForCounsel(question, triage, { keepCards: isGuidance || wantsCardReading(question) || wantsSiamsi(question) });
+    }
+
     let calculatedState: BaziStatePayload | null = null;
 
     if (triage.requiresBaziConsult && triage.extraction.isComplete && triage.extraction.rawInput) {
@@ -575,7 +610,12 @@ export async function POST(req: Request) {
     executionContext.staticKnowledge = await resolveStaticKnowledge(result.latestUserMessage.content);
     // ความรู้ซินแสสำหรับแชท (ฮวงจุ้ย/ประเพณี/วิชาการ — ซินแสนุ้ย 2026-09-23): ดึงบทความที่ตรงคำถามมาแนบ
     // รวมกับ staticKnowledge (การมีความรู้แนบ = ทับ off_topic → คำถาม "คืออะไร" ตอบได้)
-    const chatKb = retrieveChatKnowledge(result.latestUserMessage.content);
+    const tree = treeAllowed
+      ? await resolveLifeKnowledge(question, triage, counsel)
+      : { counsel: null, knowledge: null };
+    executionContext.lifeCounsel = tree.counsel;
+    // ข้อความระบายยาว ๆ ชนบทความฮวงจุ้ย/ประเพณีโดยบังเอิญได้ → มีใบให้คำปรึกษาแล้วไม่แนบบทความ
+    const chatKb = tree.counsel ? null : (retrieveChatKnowledge(question) ?? tree.knowledge);
     if (chatKb) {
       executionContext.staticKnowledge = [executionContext.staticKnowledge, chatKb].filter(Boolean).join("\n\n———\n\n");
     }

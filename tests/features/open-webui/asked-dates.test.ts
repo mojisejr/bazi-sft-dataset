@@ -72,24 +72,39 @@ describe("fetchGroundedReading — a named date", () => {
   test("its own score is attached even when it is not a top day", async () => {
     expect(needsPersonalDayCalendar("19 มกราคม 2570 เป็นยังไง", "none")).toBe(true);
     const text = await ask("19 มกราคม 2570 เป็นยังไง");
-    expect(text).toMatch(/วันที่ถาม \(2027-01-19\): เหมาะ 40\.12% เกรด C- · วันชงดิถี/);
+    expect(text).toMatch(/วันที่ถาม \(19 มกราคม 2570\): เหมาะ 40\.12% เกรด C- · วันชงดิถี/);
     expect(text).toContain("ห้ามบอก %");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   test("a month outside this and next month is loaded too, without adding its top days", async () => {
     const text = await ask("19 มีนาคม 2570 เหมาะไหม");
-    expect(text).toContain("วันที่ถาม (2027-03-19): เหมาะ 40.12%");
-    expect(text).not.toContain("เดือน 2027-03");
+    expect(text).toContain("วันที่ถาม (19 มีนาคม 2570): เหมาะ 40.12%");
+    expect(text).not.toContain("เดือนมีนาคม 2570");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test("after midnight in Thailand, today is the Thai day and month", async () => {
     vi.setSystemTime(new Date("2026-12-31T18:30:00Z"));
     const text = await ask("วันไหนดี");
-    expect(text).toContain("วันนี้ (2027-01-01)");
-    expect(text).toContain("พรุ่งนี้ (2027-01-02)");
-    expect(text).toContain("เดือน 2027-01 (เดือนนี้)");
-    expect(text).toContain("เดือน 2027-02 (เดือนหน้า)");
+    expect(text).toContain("วันนี้ (1 มกราคม 2570)");
+    expect(text).toContain("พรุ่งนี้ (2 มกราคม 2570)");
+    expect(text).toContain("เดือนมกราคม 2570 (เดือนนี้)");
+    expect(text).toContain("เดือนกุมภาพันธ์ 2570 (เดือนหน้า)");
+  });
+
+  test("next month at the end of the year is in the next Buddhist year, and no CE date is sent", async () => {
+    vi.setSystemTime(new Date("2026-12-29T06:41:00Z"));
+    const text = (await ask("วันไหนดี"))!;
+    expect(text).toContain("เดือนมกราคม 2570 (เดือนหน้า)");
+    expect(text).not.toMatch(/20\d\d-\d\d|202\d/);
+  });
+
+  test("days that have passed are not offered as this month's good days", async () => {
+    vi.setSystemTime(new Date("2026-12-20T06:41:00Z"));
+    const text = (await ask("เดือนนี้เหลือวันไหนดี"))!;
+    const days = [...text.matchAll(/^- (\d+) ธันวาคม 2569/gm)].map((m) => Number(m[1]));
+    expect(days.length).toBeGreaterThan(0);
+    expect(Math.min(...days)).toBeGreaterThanOrEqual(20);
   });
 });
