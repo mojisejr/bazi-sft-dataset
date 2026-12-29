@@ -390,25 +390,29 @@ const TOOLS: Record<string, Tool> = {
     about: "โค้ดส่วนลด: เปิดถึงวันไหน ใช้กี่ครั้ง ลดไปกี่บาท และราคาแพ็กที่ขายอยู่",
     run: async (_r, { read }) => {
       const day = (col: SQL) => sql`to_char(${col} AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD')`;
-      const codes = await read(
+      const all = await read(
         "promotion_codes",
         sql`SELECT d.code, d.kind, d.value, array_to_string(d.applies_to, ',') AS packs, ${day(sql`d.starts_at`)} AS starts, ${day(sql`d.ends_at`)} AS ends,
               (d.status = 'ACTIVE' AND (d.starts_at IS NULL OR d.starts_at <= now()) AND (d.ends_at IS NULL OR d.ends_at > now())) AS open,
               count(x.code_id) AS used, count(DISTINCT x.user_id) AS people, coalesce(sum(x.discount_satang), 0) / 100.0 AS baht
             FROM discount_code d LEFT JOIN discount_redemption x ON x.code_id = d.id
-            GROUP BY d.id, d.code, d.kind, d.value, d.applies_to, d.starts_at, d.ends_at, d.status ORDER BY open DESC, d.starts_at DESC NULLS LAST LIMIT 10`,
+            GROUP BY d.id, d.code, d.kind, d.value, d.applies_to, d.starts_at, d.ends_at, d.status ORDER BY open DESC, d.starts_at DESC NULLS LAST LIMIT 60`,
       );
       const prices = await read("promotion_prices", sql`SELECT package_code AS code, description AS about, amount AS price FROM payment_package WHERE is_active`);
       const sheet = new Sheet();
       const about = new Map(prices.map((p) => [String(p.code), p.about]));
       const packsOf = (c: Row) => String(c.packs ?? "").split(",").filter(Boolean);
       const isOpen = (c: Row) => String(c.open) === "true";
+      const codes = [...all.filter(isOpen), ...all.filter((c) => !isOpen(c)).slice(0, 5)];
+      /** PERCENT = เปอร์เซ็นต์ · FIXED = สตางค์ (discount_code.value ใน mootech-fe 0008) */
+      const worth = (c: Row) => (c.kind === "PERCENT" ? n(c.value) : n(c.value) / 100);
+      sheet.add("open_count", "จำนวนโค้ดที่เปิดอยู่ตอนนี้", all.filter(isOpen).length, "โค้ด");
       for (const c of codes) {
         const key = slug(String(c.code));
         sheet
           .add(`${key}_name`, "ชื่อโค้ด", String(c.code))
           .add(`${key}_status`, `โค้ด ${c.code}`, isOpen(c) ? "เปิดอยู่" : "ไม่ได้เปิดอยู่ตอนนี้")
-          .add(`${key}_value`, `ส่วนลด ${c.code}`, n(c.value), c.kind === "PERCENT" ? "%" : "บาท")
+          .add(`${key}_value`, `ส่วนลด ${c.code}`, worth(c), c.kind === "PERCENT" ? "%" : "บาท")
           .add(`${key}_for`, `${c.code} ใช้กับ`, packsOf(c).map((code) => pack(code, about.get(code))).join(", ") || "ทุกแพ็ก")
           .add(`${key}_from`, `${c.code} เริ่ม`, c.starts ? thDateYy(String(c.starts)) : "ไม่กำหนดวันเริ่ม")
           .add(`${key}_until`, `${c.code} ถึง`, c.ends ? thDateYy(String(c.ends)) : "ไม่กำหนดวันจบ")
@@ -420,7 +424,7 @@ const TOOLS: Record<string, Tool> = {
         const code = String(p.code);
         sheet.add(`price_${slug(code)}`, `ราคาเต็ม ${pack(code, p.about)}`, n(p.price), "บาท");
         for (const c of codes.filter((x) => isOpen(x) && packsOf(x).includes(code))) {
-          const net = c.kind === "PERCENT" ? n(p.price) * (1 - n(c.value) / 100) : n(p.price) - n(c.value);
+          const net = c.kind === "PERCENT" ? n(p.price) * (1 - worth(c) / 100) : Math.max(0, n(p.price) - worth(c));
           sheet.add(`net_${slug(code)}_${slug(String(c.code))}`, `ราคา ${pack(code, p.about)} หลังใช้ ${c.code}`, net, "บาท");
         }
       }

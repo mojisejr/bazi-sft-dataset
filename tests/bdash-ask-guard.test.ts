@@ -86,6 +86,9 @@ describe("passes and writes", () => {
     expect(checkAnswer("[[cmp:r1.a,r2.a]]", two(4.2)).text).not.toContain("จำนวนน้อย");
     expect(checkAnswer("[[cmp:r1.a,r2.a]]", two(0.2)).text).toContain("จำนวนน้อย");
   });
+  it("drops a unit typed again after the figure", () => {
+    expect(checkAnswer("รวม [[r1.payers]] คน และ [[r1.few]] คน", R).text).toBe("รวม 13 คน และ 3 คน");
+  });
   it("says when a total still includes today", () => {
     const today = { ...R[0], open: true };
     expect(checkAnswer("[[cmp:r1.total,r2.total]]", [today, R[1]]).text).toContain("ยังไม่จบวัน");
