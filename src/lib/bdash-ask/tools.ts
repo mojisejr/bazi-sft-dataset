@@ -9,7 +9,7 @@ import { activity, bkkDay, bkkStart, rowsOf } from "@/lib/bdash/compute";
 import { cached, loadChat, loadEbook, loadFeatures, loadMoney, loadOverview, loadReports, loadStay, type Runner } from "@/lib/bdash/live";
 import { MAX_DAYS, parseRange, type BdashRange } from "@/lib/bdash/range";
 import { addDays } from "@/lib/bdash/shape";
-import { failureTh, METHOD_TH, packageTh, thDateYy } from "@/lib/bdash/view";
+import { failureTh, kpis, METHOD_TH, packageTh, thDateYy } from "@/lib/bdash/view";
 
 import { Sheet, slug, type Reading } from "./figures";
 import { GUIDE } from "./guide";
@@ -33,7 +33,7 @@ type Tool = { about: string; page?: string; run: (range: BdashRange, ctx: Ctx) =
 const n = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
 const inRange = (col: SQL, r: BdashRange): SQL => sql`${col} >= ${bkkStart(r.from)} AND ${col} < ${bkkStart(addDays(r.to, 1))}`;
 const PAID = sql`status = 'APPROVED'`;
-const pack = (code: unknown): string => packageTh(String(code), null);
+const pack = (code: unknown, description?: unknown): string => packageTh(String(code), description ? String(description) : null);
 const groupSize = (v: unknown): number | string => (n(v) < SMALLEST_GROUP ? `น้อยกว่า ${SMALLEST_GROUP}` : n(v));
 
 // ── ยอดรายวัน ──
@@ -111,7 +111,15 @@ const TOOLS: Record<string, Tool> = {
     run: async (r, { run }) => {
       const { cohorts } = (await loadStay(r, { run })).value;
       const sheet = new Sheet();
-      for (const [key, label] of [["d1", "กลับมาวันถัดไป"], ["d7", "กลับมาสัปดาห์ที่สอง"], ["d30", "กลับมาหลังหนึ่งเดือน"]] as const) {
+      const withD7 = cohorts.filter((w) => w.d7 !== null && w.signups > 0);
+      const latest = kpis({ cohorts, payments: [], ai: { totalThb: 0, activeMembers: 0 } });
+      if (latest.d7Latest !== null && latest.d7Week) {
+        sheet.add("d7_latest_pct", `กลับมาสัปดาห์ที่สอง ของกลุ่มล่าสุดที่วัดได้ (สมัครสัปดาห์ที่เริ่ม ${thDateYy(latest.d7Week)})`, latest.d7Latest * 100, "%");
+        const before = withD7.at(-2);
+        if (before) sheet.add("d7_before_pct", `กลับมาสัปดาห์ที่สอง ของกลุ่มก่อนหน้านั้น (สมัครสัปดาห์ที่เริ่ม ${thDateYy(before.week)})`, ((before.d7 ?? 0) / before.signups) * 100, "%");
+        sheet.note("หน้าภาพรวมแสดง d7_latest_pct ให้ตอบตัวนี้ก่อน แล้วค่อยบอกตัวรวมทุกกลุ่ม");
+      }
+      for (const [key, label] of [["d1", "กลับมาวันถัดไป (รวมทุกกลุ่มตั้งแต่เปิดแอป)"], ["d7", "กลับมาสัปดาห์ที่สอง (รวมทุกกลุ่มตั้งแต่เปิดแอป)"], ["d30", "กลับมาหลังหนึ่งเดือน (รวมทุกกลุ่มตั้งแต่เปิดแอป)"]] as const) {
         const measured = cohorts.filter((w) => w[key] !== null);
         const back = measured.reduce((a, w) => a + (w[key] ?? 0), 0);
         const base = measured.reduce((a, w) => a + w.signups, 0);
@@ -348,7 +356,7 @@ const TOOLS: Record<string, Tool> = {
       const mine = inRange(sql`created_at`, r);
       const rows = await read(
         "sales_packages",
-        sql`SELECT package_code AS code, count(*) AS times, sum(amount_satang) / 100.0 AS baht, coalesce(sum(discount_satang), 0) / 100.0 AS discount
+        sql`SELECT package_code AS code, (SELECT max(k.description) FROM payment_package k WHERE k.package_code = v2_payment.package_code) AS about, count(*) AS times, sum(amount_satang) / 100.0 AS baht, coalesce(sum(discount_satang), 0) / 100.0 AS discount
             FROM v2_payment WHERE ${PAID} AND ${mine} GROUP BY 1 ORDER BY 3 DESC`,
       );
       const [people] = await read(
@@ -360,7 +368,7 @@ const TOOLS: Record<string, Tool> = {
       const sheet = new Sheet();
       for (const x of rows) {
         const key = slug(String(x.code));
-        sheet.add(`${key}_count`, `ขาย ${pack(x.code)}`, n(x.times), "ครั้ง").add(`${key}_baht`, `เงินจาก ${pack(x.code)}`, n(x.baht), "บาท");
+        sheet.add(`${key}_count`, `ขาย ${pack(x.code, x.about)}`, n(x.times), "ครั้ง").add(`${key}_baht`, `เงินจาก ${pack(x.code, x.about)}`, n(x.baht), "บาท");
       }
       const sum = (f: (x: Row) => number, only: (code: string) => boolean = () => true) => rows.filter((x) => only(String(x.code))).reduce((a, x) => a + f(x), 0);
       const total = sum((x) => n(x.baht));
@@ -385,13 +393,14 @@ const TOOLS: Record<string, Tool> = {
       const codes = await read(
         "promotion_codes",
         sql`SELECT d.code, d.kind, d.value, array_to_string(d.applies_to, ',') AS packs, ${day(sql`d.starts_at`)} AS starts, ${day(sql`d.ends_at`)} AS ends,
-              (d.status = 'ACTIVE' AND d.starts_at <= now() AND (d.ends_at IS NULL OR d.ends_at > now())) AS open,
+              (d.status = 'ACTIVE' AND (d.starts_at IS NULL OR d.starts_at <= now()) AND (d.ends_at IS NULL OR d.ends_at > now())) AS open,
               count(x.code_id) AS used, count(DISTINCT x.user_id) AS people, coalesce(sum(x.discount_satang), 0) / 100.0 AS baht
             FROM discount_code d LEFT JOIN discount_redemption x ON x.code_id = d.id
-            GROUP BY d.id, d.code, d.kind, d.value, d.applies_to, d.starts_at, d.ends_at, d.status ORDER BY d.starts_at DESC NULLS LAST LIMIT 8`,
+            GROUP BY d.id, d.code, d.kind, d.value, d.applies_to, d.starts_at, d.ends_at, d.status ORDER BY open DESC, d.starts_at DESC NULLS LAST LIMIT 10`,
       );
-      const prices = await read("promotion_prices", sql`SELECT package_code AS code, amount AS price FROM payment_package WHERE is_active`);
+      const prices = await read("promotion_prices", sql`SELECT package_code AS code, description AS about, amount AS price FROM payment_package WHERE is_active`);
       const sheet = new Sheet();
+      const about = new Map(prices.map((p) => [String(p.code), p.about]));
       const packsOf = (c: Row) => String(c.packs ?? "").split(",").filter(Boolean);
       const isOpen = (c: Row) => String(c.open) === "true";
       for (const c of codes) {
@@ -400,8 +409,8 @@ const TOOLS: Record<string, Tool> = {
           .add(`${key}_name`, "ชื่อโค้ด", String(c.code))
           .add(`${key}_status`, `โค้ด ${c.code}`, isOpen(c) ? "เปิดอยู่" : "ไม่ได้เปิดอยู่ตอนนี้")
           .add(`${key}_value`, `ส่วนลด ${c.code}`, n(c.value), c.kind === "PERCENT" ? "%" : "บาท")
-          .add(`${key}_for`, `${c.code} ใช้กับ`, packsOf(c).map(pack).join(", ") || "ทุกแพ็ก")
-          .add(`${key}_from`, `${c.code} เริ่ม`, c.starts ? thDateYy(String(c.starts)) : null)
+          .add(`${key}_for`, `${c.code} ใช้กับ`, packsOf(c).map((code) => pack(code, about.get(code))).join(", ") || "ทุกแพ็ก")
+          .add(`${key}_from`, `${c.code} เริ่ม`, c.starts ? thDateYy(String(c.starts)) : "ไม่กำหนดวันเริ่ม")
           .add(`${key}_until`, `${c.code} ถึง`, c.ends ? thDateYy(String(c.ends)) : "ไม่กำหนดวันจบ")
           .add(`${key}_used`, `ใช้ ${c.code} (ตั้งแต่เริ่ม)`, n(c.used), "ครั้ง")
           .add(`${key}_people`, `คนใช้ ${c.code}`, n(c.people), "คน")
@@ -409,10 +418,10 @@ const TOOLS: Record<string, Tool> = {
       }
       for (const p of prices) {
         const code = String(p.code);
-        sheet.add(`price_${slug(code)}`, `ราคาเต็ม ${pack(code)}`, n(p.price), "บาท");
+        sheet.add(`price_${slug(code)}`, `ราคาเต็ม ${pack(code, p.about)}`, n(p.price), "บาท");
         for (const c of codes.filter((x) => isOpen(x) && packsOf(x).includes(code))) {
           const net = c.kind === "PERCENT" ? n(p.price) * (1 - n(c.value) / 100) : n(p.price) - n(c.value);
-          sheet.add(`net_${slug(code)}_${slug(String(c.code))}`, `ราคา ${pack(code)} หลังใช้ ${c.code}`, net, "บาท");
+          sheet.add(`net_${slug(code)}_${slug(String(c.code))}`, `ราคา ${pack(code, p.about)} หลังใช้ ${c.code}`, net, "บาท");
         }
       }
       return sheet.note("จำนวนที่ใช้นับตั้งแต่โค้ดเริ่ม ไม่ใช่เฉพาะช่วงที่เลือก").note("บางโค้ดให้เฉพาะสมาชิกบางกลุ่ม เครื่องมือนี้ไม่รู้ว่าใครเห็นโค้ดไหน");

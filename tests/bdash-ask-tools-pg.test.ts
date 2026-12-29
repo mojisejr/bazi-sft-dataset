@@ -10,7 +10,9 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { resultText } from "@/lib/bdash-ask/answer";
 import { APP_OPENED, callTool, PUBLIC_PAGES, TOOL_NAMES } from "@/lib/bdash-ask/tools";
-import { clearBdashCache, dbRunner, type Runner } from "@/lib/bdash/live";
+import { clearBdashCache, dbRunner, loadOverview, type Runner } from "@/lib/bdash/live";
+import { parseRange } from "@/lib/bdash/range";
+import { kpis } from "@/lib/bdash/view";
 
 const url = process.env.BDASH_TEST_DATABASE_URL;
 if (process.env.BDASH_REQUIRE_DB === "1" && !url) throw new Error("BDASH_TEST_DATABASE_URL is required for test:bdash-db");
@@ -94,6 +96,26 @@ describe.skipIf(!url)("bdash ask tools on Postgres", () => {
   test("marks figures from before their record began", async () => {
     expect((await call("chat_topics", "2026-10-01", "2026-10-31")).figures.questions.partial).toBe(true);
     expect((await call("chat_topics", "2026-11-01", "2026-11-30")).figures.questions.partial).toBeUndefined();
+  });
+
+  test("a code with no start date is open, as in the shop", async () => {
+    await db`INSERT INTO discount_code VALUES ('d3', 'NOSTART', 'PERCENT', 30, '{V2_PRO_YEARLY}', NULL, NULL, 'ACTIVE', 0), ('d4', 'PAUSEDONE', 'PERCENT', 5, '{}', NULL, NULL, 'PAUSED', 0)`;
+    const f = (await call("promotions")).figures;
+    const status = (code: string) => Object.values(f).find((x) => x.label === `โค้ด ${code}`)?.value;
+    expect([status("NOSTART"), status("PAUSEDONE")]).toEqual(["เปิดอยู่", "ไม่ได้เปิดอยู่ตอนนี้"]);
+  });
+
+  test("names a package by its own description when it has no short name", async () => {
+    await db`INSERT INTO payment_package VALUES ('COURSE_X', 'คอร์สปฏิทิน', 790, '', 'COURSE', false)`;
+    await db`INSERT INTO v2_payment (user_id, package_code, tier_code, amount_satang, method, status, created_at) SELECT user_id, 'COURSE_X', 'COURSE', 79000, 'card', 'APPROVED', '2026-12-05 10:00+07' FROM "user" LIMIT 1`;
+    const labels = Object.values((await call("sales", "2026-12-05", "2026-12-06")).figures).map((x) => x.label);
+    expect(labels).toContain("เงินจาก คอร์สปฏิทิน");
+  });
+
+  test("the newest group's return rate is the one the overview page shows", async () => {
+    const { value } = await loadOverview(parseRange({ from: "2026-11-30", to: TODAY }, TODAY), { run });
+    const f = (await call("stay")).figures;
+    expect(f.d7_latest_pct.value).toBeCloseTo(kpis(value).d7Latest! * 100, 6);
   });
 
   test("hides a group smaller than five", async () => {

@@ -80,6 +80,12 @@ describe("passes and writes", () => {
     const readings = [reading("r1", "2026-12-23", "2026-12-29", { a: average(6, 12) }), reading("r2", "2026-11-23", "2026-12-22", { a: average(30, 10) })];
     expect(checkAnswer("[[move:r1.a,r2.a]]", readings)).toMatchObject({ problems: [], text: expect.stringContaining("เพิ่มขึ้น 20%") });
   });
+  it("counts the whole period, not one day, before calling an average too few", () => {
+    const average = (days: number, value: number): Figure => ({ label: `จ่ายสำเร็จเฉลี่ยต่อวัน (${days} วัน)`, value, unit: "ครั้ง/วัน" });
+    const two = (value: number) => [reading("r1", "2026-12-01", "2026-12-28", { a: average(28, value) }), reading("r2", "2026-11-01", "2026-11-28", { a: average(28, value + 0.1) })];
+    expect(checkAnswer("[[cmp:r1.a,r2.a]]", two(4.2)).text).not.toContain("จำนวนน้อย");
+    expect(checkAnswer("[[cmp:r1.a,r2.a]]", two(0.2)).text).toContain("จำนวนน้อย");
+  });
   it("says when a total still includes today", () => {
     const today = { ...R[0], open: true };
     expect(checkAnswer("[[cmp:r1.total,r2.total]]", [today, R[1]]).text).toContain("ยังไม่จบวัน");

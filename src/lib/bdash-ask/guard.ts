@@ -82,7 +82,11 @@ function fill(inside: string, readings: readonly Reading[], problems: string[]):
   return compare(op, cited, v, [...units][0], stop);
 }
 
-const few = (v: number[]): string => (Math.max(...v) < 10 ? FEW : "");
+/** น้อยกว่า 10 = ยังสรุปไม่ได้ · ค่าเฉลี่ย "… (28 วัน)" นับเป็นจำนวนจริงทั้งช่วง ไม่ใช่ต่อวัน */
+const few = (cited: Cited[]): string => {
+  const counts = cited.map((x) => (x.figure.value as number) * Number(/\((\d+) วัน\)$/.exec(x.figure.label)?.[1] ?? 1));
+  return Math.max(...counts) < 10 ? FEW : "";
+};
 const sameReading = (cited: Cited[]): boolean => new Set(cited.map((x) => x.reading.ref)).size === 1;
 /** "สมาชิกสะสมถึง 1 ธ.ค. 69" กับ "…ถึง 29 ธ.ค. 69" และ "เฉลี่ยต่อวัน (6 วัน)" กับ "(30 วัน)" คือตัวเลขเดียวกันของคนละช่วง */
 const metric = (label: string): string => label.replace(/ถึง \d{1,2} \S+ \d{2}$| \(\d+ วัน\)$/, "");
@@ -105,22 +109,22 @@ function compare(op: string, cited: Cited[], v: number[], unit: string, stop: (w
   if (op === "top" || op === "low") {
     const target = op === "top" ? Math.max(...v) : Math.min(...v);
     const names = cited.filter((x) => x.figure.value === target).map((x) => x.figure.label + (same ? "" : ` (${rangeOf(x.reading)})`));
-    return `${op === "top" ? "มากที่สุด" : "น้อยที่สุด"}ใน ${cited.length} อย่างที่เทียบคือ ${names.join(" และ ")} ${show(target, cited[0].figure.unit)}${unfinished(cited, isTotal)}${few(v)}`;
+    return `${op === "top" ? "มากที่สุด" : "น้อยที่สุด"}ใน ${cited.length} อย่างที่เทียบคือ ${names.join(" และ ")} ${show(target, cited[0].figure.unit)}${unfinished(cited, isTotal)}${few(cited)}`;
   }
   if (op === "rank") {
     if (!same) return stop("rank ใช้กับตัวเลขของช่วงเดียวกัน");
     const sorted = [...cited].sort((a, b) => (b.figure.value as number) - (a.figure.value as number));
-    return `เรียงจากมากไปน้อย: ${sorted.map((x) => `${x.figure.label} ${show(x.figure.value, x.figure.unit)}`).join(" · ")}${few(v)}`;
+    return `เรียงจากมากไปน้อย: ${sorted.map((x) => `${x.figure.label} ${show(x.figure.value, x.figure.unit)}`).join(" · ")}${few(cited)}`;
   }
   if (cited.length !== 2) return stop("เทียบได้ครั้งละสองตัว");
   const heading = metric(cited[0].figure.label) === metric(cited[1].figure.label) ? `${metric(cited[0].figure.label)}: ` : "";
-  if (op === "cmp") return `${heading}${side(cited, 0)} ${v[0] > v[1] ? "มากกว่า" : v[0] < v[1] ? "น้อยกว่า" : "เท่ากับ"} ${side(cited, 1)}${unfinished(cited, isTotal)}${few(v)}`;
+  if (op === "cmp") return `${heading}${side(cited, 0)} ${v[0] > v[1] ? "มากกว่า" : v[0] < v[1] ? "น้อยกว่า" : "เท่ากับ"} ${side(cited, 1)}${unfinished(cited, isTotal)}${few(cited)}`;
   if (same) return stop("move ใช้กับสองช่วงเวลา ถ้าอยู่ช่วงเดียวกันให้ใช้ cmp");
   if (metric(cited[0].figure.label) !== metric(cited[1].figure.label)) return stop("move ต้องเป็นตัวเลขเดียวกันของสองช่วง");
   if (cited[0].reading.from < cited[1].reading.from) return stop("move ต้องใส่ช่วงใหม่ก่อน แล้วตามด้วยช่วงเก่า");
   const [now, before] = v;
   const change = now === before ? "ไม่เปลี่ยน" : `${now > before ? "เพิ่มขึ้น" : "ลดลง"}${before ? ` ${show(Math.abs((now - before) / before) * 100, "%")}` : ""}`;
-  return `${heading}${change} จาก ${side(cited, 1)} เป็น ${side(cited, 0)}${unfinished(cited, isTotal)}${few(v)}`;
+  return `${heading}${change} จาก ${side(cited, 1)} เป็น ${side(cited, 0)}${unfinished(cited, isTotal)}${few(cited)}`;
 }
 
 /** ข้อความที่ Claude พิมพ์เอง: เอาตัวอ้าง วันที่ และจำนวนวันออก เหลือเฉพาะที่ต้องตรวจ */
