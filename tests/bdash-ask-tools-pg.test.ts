@@ -100,7 +100,13 @@ describe.skipIf(!url)("bdash ask tools on Postgres", () => {
 
   test("a code with no start date is open, as in the shop", async () => {
     await db`INSERT INTO discount_code VALUES ('d3', 'NOSTART', 'PERCENT', 30, '{V2_PRO_YEARLY}', NULL, NULL, 'ACTIVE', 0), ('d4', 'PAUSEDONE', 'PERCENT', 5, '{}', NULL, NULL, 'PAUSED', 0)`;
+    await db`INSERT INTO discount_code VALUES ('d5', 'BAHTOFF', 'FIXED', 10000, '{V2_PRO_MONTHLY}', NULL, NULL, 'ACTIVE', 0), ('d6', 'TOOMUCH', 'FIXED', 99900, '{V2_PRO_MONTHLY}', NULL, NULL, 'ACTIVE', 0)`;
     const f = (await call("promotions")).figures;
+    const figure = (label: string) => Object.values(f).find((x) => x.label === label);
+    expect(figure("ส่วนลด BAHTOFF")).toMatchObject({ value: 100, unit: "บาท" }); // stored in satang
+    expect(figure("ราคา Pro รายเดือน หลังใช้ BAHTOFF")?.value).toBe(99);
+    expect(figure("ราคา Pro รายเดือน หลังใช้ TOOMUCH")?.value).toBe(0);
+    expect(f.open_count.value).toBe(4);
     const status = (code: string) => Object.values(f).find((x) => x.label === `โค้ด ${code}`)?.value;
     expect([status("NOSTART"), status("PAUSEDONE")]).toEqual(["เปิดอยู่", "ไม่ได้เปิดอยู่ตอนนี้"]);
   });

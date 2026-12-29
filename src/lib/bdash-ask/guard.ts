@@ -32,7 +32,9 @@ export type Checked = { text: string; problems: string[] };
 
 export function checkAnswer(answer: string, readings: readonly Reading[]): Checked {
   const problems: string[] = [];
-  const text = answer.replace(/\[\[(.+?)\]\]/g, (_, inside: string) => fill(inside, readings, problems));
+  const text = answer
+    .replace(/\[\[(.+?)\]\]/g, (_, inside: string) => fill(inside, readings, problems))
+    .replace(/(\d) (\S+) \2(?=\s|$)/g, "$1 $2"); // Claude พิมพ์หน่วยซ้ำต่อจากตัวเลขที่มีหน่วยแล้ว
   problems.push(...typedNumbers(answer, readings), ...typedComparisons(answer));
   if (/\[\[|\]\]/.test(text)) problems.push("วงเล็บอ้างตัวเลขไม่ครบคู่");
   if (PRIVATE.test(text)) problems.push("มีข้อมูลรายคน");
