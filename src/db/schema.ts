@@ -26,6 +26,7 @@ import {
   type ReadingSessionDataValue,
   type ReadingSessionMetadataValue,
 } from "@/lib/bazi/reading-session-types";
+import { type TreeLeaf } from "@/lib/bazi/knowledge-tree/types";
 
 export type CanonicalMetadataValue = Record<string, unknown>;
 
@@ -1541,3 +1542,17 @@ export const bdashSnapshot = pgTable("bdash_snapshot", {
 });
 
 export type SelectBdashSnapshot = typeof bdashSnapshot.$inferSelect;
+
+/** ต้นไม้ความรู้ของซินแส (BIG TREE) สำหรับแชท — 1 แถว = 1 ใบ. นำเข้าด้วย scripts/import-knowledge-tree.ts
+ *  (repo เปิดสาธารณะ เนื้อหาจึงอยู่ใน DB เท่านั้น) · ผู้อ่าน: src/lib/bazi/knowledge-tree/tree.server.ts */
+export const baziKnowledgeTree = pgTable("bazi_knowledge_tree", {
+  id: text("id").primaryKey(),
+  branch: text("branch").$type<TreeLeaf["branch"]>().notNull(),
+  title: text("title").notNull(),
+  tier: text("tier").$type<TreeLeaf["tier"]>().notNull(),
+  use: text("use_mode").$type<TreeLeaf["use"]>().notNull(),
+  lens: text("lens").$type<TreeLeaf["lens"]>(),
+  body: text("body").notNull(),
+  version: text("version").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
