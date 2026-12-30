@@ -20,17 +20,19 @@ const EXCLUDE: readonly RegExp[] = [
 
 const SINSAE_KEEP: readonly RegExp[] = [
   /จรรยาและวิถีซินแส\/(?!.*(จรรยาบรรณ|แนวทางเรียน|ผู้ที่เรียน))/,
-  /ดวงชะตา\/(3วิเศษ|คู่มือปีมะแม|ชงไม่เคย|ปีชง_ความรู้8ข้อ|แก้ชงวิถี|แนวโน้ม12นักษัตร|ปราณทรัพย์|อุดรอยรั่ว)/,
+  /ดวงชะตา\/(3วิเศษ|ชีวิตดีต้องครบ10อย่าง|คู่มือปีมะแม|ชงไม่เคย|ปีชง_ความรู้8ข้อ|แก้ชงวิถี|แนวโน้ม12นักษัตร|ปราณทรัพย์|อุดรอยรั่ว)/,
   /ธาตุ5\/(ทำบุญ|พัฒนานิสัย)/,
   /ต้นเดิม_Funqi\/(110-|13-|14-|23-|25-|32-)/,
 ];
 
 /** เนื้อที่ฟังแล้วเหมือนโทษคนถาม หรือเป็นความรู้พิธี/ตำนาน — ไม่หยิบมาปลอบใจ ใช้เฉพาะตอนถามตรง ๆ */
 const KNOW_ONLY: readonly RegExp[] = [
+  /รู้จักตัวตน\/MBTI/, // หยิบเมื่อผู้ใช้พูดถึง MBTI เท่านั้น (select.ts)
   /ความเชื่อจีนและพิธีกรรม\/(?!คำสอนจี้กง)/,
   /พราหมณ์ฮินดู/,
   /ผลของกรรมเก่า|ผิดศีล|อกุศลกรรม|31ภพภูมิ|ทวิกาย|บุพกรรม|สันดาน|เจ้ากรรมนายเวร/,
   /ศีล5xธาตุ5/,
+  /ลักษณะของผู้ที่มีบุญรักษา/, // มีข้อที่ไม่ควรพูดกับคนกำลังทุกข์
   /สาเหตุของโรค|80เปอร์เซ็นต์ของโรค|ระบบทางเดินอาหาร|3จิต7วิญญาณ|นาฬิกาชีวิต/,
   /ดวงชะตา\//,
   /สมถะวิปัสสนา|แก้หนี้แลกเหรียญ|เบิกบุญ|สร้างสง่าราศี/,
@@ -42,8 +44,8 @@ const KNOW_ONLY: readonly RegExp[] = [
   /วิบากกรรมของหมอดู|หมอดู_หมอผี|อู่ซู่|วิชาห้าสาขา|ความอันตรายของหมอดู|วิถีแห่งการดูดวง|บทบาทของซินแส|ถี่และย่ง|คุณธรรมและสี่ขอบเขต/,
 ];
 
-/** หัวข้อย่อยที่ตัดออกจากใบรวม (ท่ามุทรา / เรื่องเล่าที่จบด้วยความตาย) */
-const DROP_SECTION = /มุทรา|魚玄機|อวี๋เสวียนจี/;
+/** หัวข้อย่อยที่ตัดออกจากใบรวม (ท่ามุทรา / เรื่องเล่าที่จบด้วยความตาย / รายการอ้างอิง) */
+const DROP_SECTION = /มุทรา|魚玄機|อวี๋เสวียนจี|^#+\s*แหล่ง(ที่มา|อ้างอิง)\s*$/;
 
 function dropSections(body: string): string {
   let dropping = 0;
@@ -59,6 +61,17 @@ function dropSections(body: string): string {
 
 const TAO = /\/เต๋า\/|เต๋า|คำสอนจี้กง|เซน|จักรวาล_ฟ้าดิน|คล้อยตามฟ้า|WabiSabi|ปลาคืออิม|สุภาษิตจีน|ปัญญาชาจีน/;
 const BUDDHA = /พุทธศาสนา\/|พุทธ|พันธนสูตร|บุญ|กรรม|พระโอวาท|ข้อคิดทางธรรม/;
+
+/** ใบที่ซินแสระบุเองว่าไม่ใช่วิชาของตน (เช่น MBTI ที่ค้นจากเว็บ) → ชั้นความรู้รอบตัว ไม่ใช่คำสอน */
+const NOT_OWN_TEACHING = /ไม่ใช่วิชา(?:หรือคำสอน)?ของเจ้าของ/;
+
+const LONG_BODY = 6000;
+const NUMBERED_TITLE = /^\d{1,2}[.)]\s+(\S.{0,110})$/gm;
+/** ใบยาวที่แบ่งด้วยเลขข้ออย่างเดียว → ยกเลขข้อเป็นหัวข้อ ให้ทุกท่อนรู้ว่าอยู่ใต้ข้อไหน */
+function numberedToHeadings(body: string): string {
+  if (body.length < LONG_BODY || /^#{1,6}\s/m.test(body) || (body.match(NUMBERED_TITLE)?.length ?? 0) < 10) return body;
+  return body.replace(NUMBERED_TITLE, "## $1");
+}
 
 export function tierOf(raw: string): TreeTier {
   if (raw.startsWith("owner_general")) return "general";
@@ -90,6 +103,7 @@ const DROP_LINE: readonly RegExp[] = [
   /^\s*[-*]?\s*ซ้ำ\s.*ชุด/,
   /https?:\/\/|line\s?@|facebook|กดติดตาม|กดไลก์|แชร์โพสต์/i,
   /โชค\s*3\s*ชั้น/, // ซินแสห้ามใช้ (ยังไม่ยืนยัน)
+  /เจ้าของ(สั่ง|เลือก)|(ของ|โดย) Claude/, // หมายเหตุการทำงานในไฟล์ ไม่ใช่ความรู้
   /^-{3,}\s*$/,
 ];
 
@@ -104,6 +118,8 @@ export function cleanBody(raw: string): string {
         .replace(/〔[^〕]*〕/g, "")
         .replace(/\((?:โพสต์|Cr\.)[^)]*\)/g, "")
         .replace(/—\s*เก็บเฉพาะส่วนต่าง/g, "")
+        .replace(/\s*[([][^()[\]]*Claude[^()[\]]*[)\]]/g, "")
+        .replace(/\s*\[\d{1,2}\](?!\()/g, "")
         .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
         .replace(/\*\*/g, "")
         .trimEnd(),
@@ -130,7 +146,8 @@ export function parseLeaf(path: string, raw: string, tier: string): TreeLeaf | n
   if (!branch || !use) return null;
   const cleaned = cleanBody(raw);
   const title = titleOf(id, cleaned);
-  const body = dropSections(cleaned.replace(/^#\s+.+\n?/, "")).trim();
+  const body = numberedToHeadings(dropSections(cleaned.replace(/^#\s+.+\n?/, "")).trim());
   if (body.length < MIN_BODY) return null;
-  return { id, branch, title, tier: tierOf(tier), use, lens: lensOf(id), body };
+  const own = tierOf(tier);
+  return { id, branch, title, tier: own === "owner" && NOT_OWN_TEACHING.test(raw) ? "general" : own, use, lens: lensOf(id), body };
 }
