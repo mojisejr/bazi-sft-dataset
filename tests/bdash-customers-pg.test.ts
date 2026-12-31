@@ -6,6 +6,8 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { createDbClient } from "@/db/client";
+import { purgeMemberTrace } from "@/lib/bdash/member-trace";
 import { clearBdashCache, dbRunner, loadCustomers } from "@/lib/bdash/live";
 import { parseRange } from "@/lib/bdash/range";
 
@@ -18,9 +20,11 @@ describe.skipIf(!url)("bdash customers on Postgres", () => {
   const db = url ? postgres(url, { ssl: "require", max: 1, onnotice: () => {} }) : null!;
   beforeAll(async () => {
     await db.unsafe(`
-      DROP TABLE IF EXISTS member_app_open, member_first_source, member_subscription, member_payment, user_provider, v2_payment, bazi_ledger_txn, bazi_mission_progress,
+      DROP TABLE IF EXISTS bazi_account_deletion, member_app_open, member_first_source, member_subscription, member_payment, user_provider, v2_payment, bazi_ledger_txn, bazi_mission_progress,
         bazi_qi_claim, share_snapshot, payment_quote, bazi_manifest_checkin, activity_coupon_redemption, "user" CASCADE;
       CREATE TABLE "user" (user_id varchar(36) PRIMARY KEY, name text, account_name text, email text, tel text, create_at varchar(255) NOT NULL);
+      CREATE TABLE bazi_account_deletion (anon_id text, status text);
+      INSERT INTO bazi_account_deletion VALUES ('u-3','canceled'),('u-2','pending'),('u-gone','purged');
       CREATE TABLE user_provider (id text, user_id text, provider text);
       CREATE TABLE member_payment (user_id varchar(255) PRIMARY KEY, plan_code text, package_code text, expire_at varchar(255));
       CREATE TABLE member_subscription (id varchar(36), user_id text, tier_code text, status text, expire_at date, created_at timestamptz DEFAULT now());
@@ -32,7 +36,7 @@ describe.skipIf(!url)("bdash customers on Postgres", () => {
       CREATE TABLE payment_quote (user_id text, created_at timestamptz);
       CREATE TABLE bazi_manifest_checkin (anon_id text, created_at timestamptz);
       CREATE TABLE activity_coupon_redemption (anon_id text, redeemed_at timestamptz);
-      INSERT INTO "user" VALUES ('u-1','มิว',null,'secret@x.co','0812345678','2026-12-31 00:05:00'),('u-2','','Pla',null,null,'2026-10-01 12:00:00'),('u-3','ต้น',null,null,null,'2026-09-01 08:00:00'),('u-guest','ผู้ซื้อ','planner-guest',null,null,'');
+      INSERT INTO "user" VALUES ('u-1','มิว',null,'secret@x.co','0812345678','2026-12-31 00:05:00'),('u-2','','Pla',null,null,'2026-10-01 12:00:00'),('u-3','ต้น',null,null,null,'2026-09-01 08:00:00'),('u-guest','ผู้ซื้อ','planner-guest',null,null,''),('u-gone','ลบแล้ว',null,null,null,'2026-09-01 08:00:00');
       INSERT INTO user_provider VALUES ('a','u-1','google'),('b','u-1','LINE'),('c','u-2','line');
       INSERT INTO member_subscription VALUES ('s1','u-2','PLUS','ACTIVE','2027-01-05'),('s2','u-2','PRO','ACTIVE','2027-02-05'),('s3','u-2','PRO','REPLACED','2028-01-01'),('s4','u-3','PLUS','EXPIRED','2026-11-01');
       INSERT INTO v2_payment VALUES ('u-3','REJECT','2026-12-30 20:00+07');
@@ -62,5 +66,13 @@ describe.skipIf(!url)("bdash customers on Postgres", () => {
     const d = await load();
     expect(d.rows[0]).toMatchObject({ lastUsed: T, used14: 1, from: "TikTok · bio" });
     expect(d.rows[1]).toMatchObject({ used14: 3 });
+  });
+
+  test("account deletion takes both rows of that member and nobody else's, and passes when the tables are missing", async () => {
+    const client = createDbClient(url);
+    await purgeMemberTrace(client, "u-1");
+    expect((await db`SELECT user_id FROM member_app_open UNION SELECT user_id FROM member_first_source`).map((r) => r.user_id)).toEqual(["u-2"]);
+    await db.unsafe("DROP TABLE member_app_open, member_first_source");
+    await expect(purgeMemberTrace(client, "u-1")).resolves.toBeUndefined();
   });
 });

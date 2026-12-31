@@ -21,6 +21,7 @@ import {
   baziWallet,
 } from "@/db/schema";
 import { purgeAiQuestions } from "@/lib/bazi/ai-question-log";
+import { purgeMemberTrace } from "@/lib/bdash/member-trace";
 
 export const runtime = "nodejs";
 
@@ -68,6 +69,7 @@ export async function GET(request: Request) {
       db.delete(baziManifestEntry).where(eq(baziManifestEntry.anonId, anonId)),
       // คำถามในคลัง AI ผูกด้วย subject (hash ของ anonId) ไม่ใช่ anonId — ลบผ่านตัวช่วยเดียวกับการถอนความยินยอม
       purgeAiQuestions(anonId),
+      purgeMemberTrace(db, anonId),
     ]);
     await db
       .update(baziAccountDeletion)
