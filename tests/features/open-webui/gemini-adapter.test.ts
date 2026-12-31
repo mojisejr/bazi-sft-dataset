@@ -510,6 +510,8 @@ describe("crisis / self-harm safety guard", () => {
     expect(isCrisisMessage("ชีวิตผมแย่มาก ควรจบๆมันไป")).toBe(true);
     expect(isCrisisMessage("ไม่อยากมีชีวิตอยู่แล้ว")).toBe(true);
     expect(isCrisisMessage("อยากตาย")).toBe(true);
+    expect(isCrisisMessage("ไม่รู้จะอยู่ไปทำไม")).toBe(true);
+    expect(isCrisisMessage("จะไปทำไมที่นั่น อยู่บ้านดีกว่าไหม")).toBe(false);
     expect(isCrisisMessage("ปีนี้จะมีแฟนไหม")).toBe(false);
   });
 
