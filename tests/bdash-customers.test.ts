@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { BdashShell, MENUS, PHONE_MAIN } from "@/app/bdash/_ui/shell";
 import { groupOf, parseView, pickCustomers, shapeCustomers, sourceTh, type CustomerSqlRow } from "@/lib/bdash/customers";
+import { clearBdashCache, loadCustomers, RangeTooHeavyError } from "@/lib/bdash/live";
 import { parseRange } from "@/lib/bdash/range";
 
 const T = "2026-12-31";
@@ -85,5 +86,24 @@ describe("phone menu", () => {
       for (const m of rest) expect(sheet).toContain(`href="${m.path}?`);
       expect(sheet.includes('data-here="true"')).toBe(active === "ebook");
     }
+  });
+});
+
+describe("a cold first read", () => {
+  const range = parseRange({}, T);
+  const timeout = Object.assign(new Error("canceling statement"), { code: "57014" });
+  const data = { rows: [], counts: {}, hasOpens: false, hasSource: false };
+  it("is tried once more after a timeout, and only once", async () => {
+    clearBdashCache();
+    let n = 0;
+    const run = (async () => { if (++n === 1) throw timeout; return data; }) as never;
+    expect((await loadCustomers(range, T, { run })).value).toBe(data);
+    expect(n).toBe(2);
+    clearBdashCache(); n = 0;
+    await expect(loadCustomers(range, T, { run: (async () => { n++; throw timeout; }) as never })).rejects.toBeInstanceOf(RangeTooHeavyError);
+    expect(n).toBe(2);
+    clearBdashCache(); n = 0;
+    await expect(loadCustomers(range, T, { run: (async () => { n++; throw new Error("down"); }) as never })).rejects.toThrow("down");
+    expect(n).toBe(1);
   });
 });

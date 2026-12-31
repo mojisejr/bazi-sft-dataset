@@ -243,6 +243,15 @@ export const loadEbook = (range: BdashRange, opts?: Parameters<typeof cached>[3]
 export const loadReports = (range: BdashRange, opts?: Parameters<typeof cached>[3]) =>
   cached<ReportCard>("reports", range, (q) => readReports(q, range), opts);
 
-/** สมาชิกทุกคนในตารางเดียว ไม่ขึ้นกับช่วงเวลา: range ใช้แค่วันนี้เป็น key ของ cache (กรอง/เรียง/ค้นหาทำจากชุดนี้) */
-export const loadCustomers = (range: BdashRange, today: string, opts?: Parameters<typeof cached>[3]) =>
-  cached<CustomerData>("customers", { ...range, from: today, to: today, days: 1 }, (q) => readCustomers(q, today), opts);
+/** สมาชิกทุกคนในตารางเดียว ไม่ขึ้นกับช่วงเวลา: range ใช้แค่วันนี้เป็น key ของ cache (กรอง/เรียง/ค้นหาทำจากชุดนี้).
+ *  ปกติ ~0.7 วินาที แต่ครั้งแรกหลังไม่มีใครอ่านนานๆ เกินเพดาน 3 วินาทีได้ (วัดบน production 2026-12-31) เพราะข้อมูลยังอยู่บนดิสก์
+ *  ครั้งที่หมดเวลาทำให้ข้อมูลขึ้นหน่วยความจำแล้ว จึงลองใหม่ให้หนึ่งครั้ง */
+export const loadCustomers = async (range: BdashRange, today: string, opts?: Parameters<typeof cached>[3]) => {
+  const read = () => cached<CustomerData>("customers", { ...range, from: today, to: today, days: 1 }, (q) => readCustomers(q, today), opts);
+  try {
+    return await read();
+  } catch (e) {
+    if (!(e instanceof RangeTooHeavyError)) throw e;
+    return read();
+  }
+};
