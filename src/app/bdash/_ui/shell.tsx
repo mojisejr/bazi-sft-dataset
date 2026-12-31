@@ -29,10 +29,11 @@ export async function openBdash(searchParams: SearchParams, opts?: { presets?: r
   return parseRange(await searchParams, todayBangkok(), opts);
 }
 
-export type MenuKey = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports";
+export type MenuKey = "overview" | "customers" | "stay" | "money" | "features" | "chat" | "ebook" | "reports";
 
 export const MENUS: ReadonlyArray<{ key: MenuKey; path: string; label: string; question: string; icon: string }> = [
   { key: "overview", path: "/bdash", label: "ภาพรวม", question: "ธุรกิจเป็นอย่างไร และอะไรเปลี่ยน", icon: "home" },
+  { key: "customers", path: "/bdash/customers", label: "ลูกค้า", question: "ใครสมัครใหม่ ใครน่าชวน ใครใกล้หมด และใครหายไป", icon: "people" },
   { key: "stay", path: "/bdash/stay", label: "อยู่ต่อไหม", question: "คนที่สมัครเข้ามา กลับมาใช้อีกไหม และยอมจ่ายเงินไหม", icon: "loop" },
   { key: "money", path: "/bdash/money", label: "เงินเข้า", question: "กดจ่ายแล้วติดตรงไหน ใครจ่าย และกลับมาซื้ออีกไหม", icon: "coin" },
   { key: "features", path: "/bdash/features", label: "ฟีเจอร์และ AI", question: "คนใช้ฟีเจอร์ไหน คุ้มค่า AI ไหม และแจก QI มากไปไหม", icon: "grid" },
@@ -43,12 +44,30 @@ export const MENUS: ReadonlyArray<{ key: MenuKey; path: string; label: string; q
   { key: "reports", path: "/bdash/reports", label: "รายงานเพื่อน", question: "มีใครโดนรายงานไหม และควรดูใครก่อน", icon: "flag" },
 ];
 
+/** มือถือ: สี่เมนูนี้อยู่บนแถบล่าง ที่เหลืออยู่ในแผ่น "เพิ่มเติม" — เมนูใหม่เข้าแผ่นเอง แถบล่างจึงไม่แน่นขึ้นอีก */
+export const PHONE_MAIN: readonly MenuKey[] = ["overview", "customers", "money", "stay"];
+
 export const menu = (key: MenuKey) => MENUS.find((m) => m.key === key)!;
 
 /** กล่องรับบั๊กของทีม (CIEL mumate-night-rnd-001 slice 3) — อยู่อีกเว็บหนึ่ง ใช้รหัสเดียวกับหน้านี้ ลิงก์อย่างเดียว ไม่มีข้อมูลวิ่งไปมา */
 export const BUG_INBOX_URL = "https://bugs.staging.mumate.co/";
 
 const ICONS: Record<string, React.ReactNode> = {
+  people: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6" />
+      <path d="M16 4.8a3.5 3.5 0 0 1 0 6.4" />
+      <path d="M18 14.5c2 .8 3.2 2.6 3.5 5.5" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.5" />
+      <circle cx="12" cy="12" r="1.5" />
+      <circle cx="19" cy="12" r="1.5" />
+    </>
+  ),
   home: (
     <>
       <path d="M3 11l9-7 9 7" />
@@ -119,7 +138,7 @@ const hhmm = (at: number) => new Date(at).toLocaleTimeString("th-TH", { timeZone
 
 /** ทั้งหน้า: หัว + แถบช่วง + เมนู + เนื้อหา */
 /** presets = ปุ่มช่วงของเมนูนั้น (ไม่ใส่ = 7 / 30 / 90 เหมือนเดิม) */
-export function BdashShell(props: { active: MenuKey; range: BdashRange; at: number | null; presets?: readonly number[]; children: React.ReactNode }) {
+export function BdashShell(props: { active: MenuKey; range: BdashRange; at: number | null; presets?: readonly number[]; noRange?: boolean; children: React.ReactNode }) {
   const { active, range } = props;
   const m = menu(active);
   return (
@@ -154,14 +173,15 @@ export function BdashShell(props: { active: MenuKey; range: BdashRange; at: numb
         </div>
 
         <div className="bd-bar">
-          <RangeBar path={m.path} range={range} presets={props.presets ?? PRESETS} />
+          {props.noRange ? null : <RangeBar path={m.path} range={range} presets={props.presets ?? PRESETS} />}
           <nav className="bd-nav" aria-label="เมนู">
             {MENUS.map((x) => (
-              <a key={x.key} href={withRange(x.path, range)} aria-current={x.key === active ? "page" : undefined}>
+              <a key={x.key} href={withRange(x.path, range)} aria-current={x.key === active ? "page" : undefined} className={PHONE_MAIN.includes(x.key) ? undefined : "bd-nav-rest"}>
                 <Icon name={x.icon} />
                 <span>{x.label}</span>
               </a>
             ))}
+            <PhoneMore active={active} range={range} />
           </nav>
         </div>
 
@@ -178,6 +198,31 @@ export function BdashShell(props: { active: MenuKey; range: BdashRange; at: numb
         <AskBox from={range.from} to={range.to} dates={thRange(range.from, range.to)} maxLength={MAX_QUESTION} pages={MENUS.map(({ path, label }) => ({ path, label }))} />
       ) : null}
     </div>
+  );
+}
+
+/** มือถือเท่านั้น: ปุ่ม "เพิ่มเติม" เปิดแผ่นเมนูที่เหลือ. ใช้ <details> จึงไม่ต้องมี JavaScript; แตะพื้นหลังมืดหรือปุ่มเดิมเพื่อปิด */
+function PhoneMore({ active, range }: { active: MenuKey; range: BdashRange }) {
+  const rest = MENUS.filter((x) => !PHONE_MAIN.includes(x.key));
+  const here = rest.find((x) => x.key === active);
+  return (
+    <details className="bd-nav-more">
+      <summary data-here={here ? "true" : undefined}>
+        <Icon name="more" />
+        <span>เพิ่มเติม</span>
+      </summary>
+      <div className="bd-sheet">
+        {rest.map((x) => (
+          <a key={x.key} href={withRange(x.path, range)} aria-current={x.key === active ? "page" : undefined}>
+            <Icon name={x.icon} />
+            <span>
+              <b>{x.label}</b>
+              <span>{x.question}</span>
+            </span>
+          </a>
+        ))}
+      </div>
+    </details>
   );
 }
 
