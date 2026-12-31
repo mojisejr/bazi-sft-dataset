@@ -79,7 +79,7 @@ export async function queryExtras(db: Exec): Promise<{ opens: boolean; source: b
   return { opens: r?.opens === true, source: r?.source === true };
 }
 
-/** สมาชิกหนึ่งคนต่อแถว ไม่รวมผู้ซื้อ Planner ที่ยังไม่ล็อกอิน (แถวชั่วคราวที่ create_at ว่าง). แพ็กเกจใช้กติกาเดียวกับแอป (mootech-fe lib/v2/subscription.ts): แถว ACTIVE ใน member_subscription
+/** สมาชิกหนึ่งคนต่อแถว ไม่รวมผู้ซื้อ Planner ที่ยังไม่ล็อกอิน (แถวชั่วคราวที่ create_at ว่าง) และคนที่ลบบัญชีครบกำหนดแล้ว. แพ็กเกจใช้กติกาเดียวกับแอป (mootech-fe lib/v2/subscription.ts): แถว ACTIVE ใน member_subscription
  *  ที่ยังไม่หมดและหมดช้าสุดชนะ ไม่มีจึงดู member_payment เดิม (plan MEMBER ที่ยังไม่หมด = Pro). */
 export async function queryCustomers(db: Exec, today: string, extras: { opens: boolean; source: boolean }): Promise<CustomerSqlRow[]> {
   const opens = extras.opens ? sql`UNION ALL SELECT user_id, day FROM member_app_open WHERE day <= ${today}::date` : sql``;
@@ -115,6 +115,7 @@ export async function queryCustomers(db: Exec, today: string, extras: { opens: b
       LEFT JOIN prov ON prov.user_id = u.user_id LEFT JOIN pay ON pay.user_id = u.user_id
       LEFT JOIN member_payment m ON m.user_id = u.user_id ${srcJoin}
      WHERE btrim(u.create_at) <> ''
+       AND NOT EXISTS (SELECT 1 FROM bazi_account_deletion x WHERE x.anon_id = u.user_id AND x.status = 'purged')
      ORDER BY u.create_at DESC, u.user_id`);
   return rowsOf<CustomerSqlRow>(r);
 }
