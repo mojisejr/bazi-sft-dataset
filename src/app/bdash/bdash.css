@@ -164,14 +164,32 @@ body:has(.bd-page) { margin: 0; background: #FAF7F4; }
 .bd-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .bd-head p { margin: 4px 0 0; font-size: 13.5px; color: var(--bd-muted); }
 
-/* มือถือ: เมนูเป็นแถบล่าง ห้าช่องเห็นตลอด นิ้วโป้งกดถึง */
+.bd-nav-more { display: none; }
+.bd-nav a:focus-visible, .bd-nav-more > summary:focus-visible { outline: 2px solid var(--bd-teal); outline-offset: 2px; }
+
+/* มือถือ: แถบล่างมีสี่เมนูหลัก + "เพิ่มเติม" เสมอ (เมนูที่เหลืออยู่ในแผ่น) นิ้วโป้งกดถึงและไม่แน่นขึ้นเมื่อมีเมนูใหม่ */
 @media (max-width: 719px) {
-  .bd-page > .bd { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .bd-page > .bd { padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
   .bd-nav { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--bd-surface); border-top: 1px solid var(--bd-line); }
-  .bd-nav a { flex-direction: column; gap: 3px; padding: 6px 2px; border-radius: 12px; font-size: 11.5px; text-align: center; line-height: 1.25; }
-  .bd-nav a svg { display: block; width: 22px; height: 22px; }
-  .bd-nav a[aria-current="page"] { background: transparent; color: var(--bd-ink); }
+  .bd-nav > a, .bd-nav-more > summary { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 6px 2px;
+    border-radius: 12px; font-size: 12.5px; text-align: center; line-height: 1.25; color: var(--bd-muted); background: var(--bd-surface); }
+  .bd-nav > a.bd-nav-rest { display: none; }
+  .bd-nav a svg, .bd-nav summary svg { display: block; width: 23px; height: 23px; flex: none; }
+  .bd-nav > a[aria-current="page"], .bd-nav-more > summary[data-here], .bd-nav-more[open] > summary { background: var(--bd-teal-soft); color: var(--bd-ink); font-weight: 600; }
+  .bd-nav-more { display: block; }
+  .bd-nav-more > summary { list-style: none; cursor: pointer; }
+  .bd-nav-more > summary::-webkit-details-marker { display: none; }
+  /* พื้นหลังมืดเป็นส่วนหนึ่งของปุ่ม แตะที่ไหนก็ปิด */
+  .bd-nav-more[open] > summary::before { content: ""; position: fixed; inset: 0 0 calc(66px + env(safe-area-inset-bottom, 0px)); background: rgba(15,23,42,.45); }
+  .bd-sheet { position: fixed; z-index: 2; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); max-height: 70vh; overflow-y: auto; display: grid; gap: 2px; padding: 12px;
+    background: var(--bd-surface); border-radius: 24px 24px 0 0; }
+  .bd-nav .bd-sheet a { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-radius: 14px; color: var(--bd-ink); text-align: left; }
+  .bd-nav .bd-sheet a svg { color: var(--bd-teal); }
+  .bd-nav .bd-sheet a > span { display: grid; min-width: 0; }
+  .bd-nav .bd-sheet a b { font-size: 15.5px; font-weight: 600; }
+  .bd-nav .bd-sheet a > span > span { font-size: 13px; color: var(--bd-muted); }
+  .bd-nav .bd-sheet a[aria-current="page"] { background: var(--bd-teal-soft); }
   .bd-bar { padding-bottom: 10px; }
 }
 
@@ -313,4 +331,29 @@ b .bd-sub { display: inline; }
 @media (max-width: 719px) {
   .bd-ask .ask-fab { right: 16px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   .bd-ask .ask-panel { left: 0; top: 9%; width: auto; border-radius: 24px 24px 0 0; }
+}
+
+/* ลูกค้า (คำขอเรื่อง 9) */
+.bd-groups { min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.bd-groups a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--bd-line); background: var(--bd-surface); color: var(--bd-ink); font-size: 14px; text-decoration: none; white-space: nowrap; }
+.bd-groups a .num { font-weight: 600; color: var(--bd-muted); }
+.bd-groups a[aria-current] { background: var(--bd-dark); border-color: var(--bd-dark); color: var(--bd-dark-ink); font-weight: 600; }
+.bd-groups a[aria-current] .num { color: var(--bd-dark-muted); }
+.bd-customers > *, .bd-customers .bd-item > *, .bd-customers .bd-item-head > * { min-width: 0; }
+.bd-customers .bd-list, .bd-customers .bd-item { grid-template-columns: minmax(0, 1fr); }
+.bd-customers .bd-g { flex: none; }
+.bd-find { display: flex; flex-wrap: wrap; gap: 8px; }
+.bd-find input, .bd-find select, .bd-find button { font: 16px/1.4 var(--bd-font); min-height: 46px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--bd-line); background: var(--bd-canvas); color: var(--bd-ink); }
+.bd-find input { flex: 1 1 12rem; min-width: 0; }
+.bd-find button { border: 0; background: #147585; color: #fff; font-weight: 600; padding-inline: 22px; cursor: pointer; }
+.bd-pages { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--bd-muted); }
+.bd-pages a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 14px; background: var(--bd-chip); color: var(--bd-ink); font-weight: 600; text-decoration: none; }
+.bd-g { display: inline-block; padding: 2px 10px; border-radius: 100px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--bd-chip); color: var(--bd-ink); }
+.bd-g.warm { background: var(--bd-ok-soft); color: var(--bd-ok); } .bd-g.ending { background: rgba(245,166,35,.16); color: var(--bd-warn); }
+.bd-g.gone { background: var(--bd-bad-soft); color: var(--bd-bad); } .bd-g.new { background: var(--bd-teal-soft); color: var(--bd-teal); }
+.bd-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0; font-size: 13.5px; }
+.bd-facts div { min-width: 0; } .bd-facts dt { font-size: 12px; color: var(--bd-muted); } .bd-facts dd { margin: 0; overflow-wrap: anywhere; }
+@container (max-width: 859px) { .bd-customers .bd-wide { display: none; } .bd-customers .bd-narrow { display: grid; } }
+@media (max-width: 719px) {
+  .bd-groups { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(-1 * clamp(16px, 3vw, 32px)); padding-inline: clamp(16px, 3vw, 32px); scrollbar-width: none; }
 }

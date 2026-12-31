@@ -35,6 +35,7 @@ import {
   type QuestionFilter,
   type TopicCard,
 } from "./chat";
+import { readCustomers, type CustomerData } from "./customers";
 import { readEbook, type EbookCard } from "./ebook";
 import { queryAiBuckets, queryPeople, queryPeopleTotals, shapeFeatureCard, type FeatureCard } from "./features";
 import type { BdashRange } from "./range";
@@ -51,7 +52,7 @@ const CACHE_MAX = 60;
 
 export class RangeTooHeavyError extends Error {}
 
-type Page = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports" | "ask";
+type Page = "overview" | "stay" | "money" | "features" | "chat" | "ebook" | "reports" | "customers" | "ask";
 
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
@@ -241,3 +242,7 @@ export const loadEbook = (range: BdashRange, opts?: Parameters<typeof cached>[3]
 
 export const loadReports = (range: BdashRange, opts?: Parameters<typeof cached>[3]) =>
   cached<ReportCard>("reports", range, (q) => readReports(q, range), opts);
+
+/** สมาชิกทุกคนในตารางเดียว ไม่ขึ้นกับช่วงเวลา: range ใช้แค่วันนี้เป็น key ของ cache (กรอง/เรียง/ค้นหาทำจากชุดนี้) */
+export const loadCustomers = (range: BdashRange, today: string, opts?: Parameters<typeof cached>[3]) =>
+  cached<CustomerData>("customers", { ...range, from: today, to: today, days: 1 }, (q) => readCustomers(q, today), opts);
