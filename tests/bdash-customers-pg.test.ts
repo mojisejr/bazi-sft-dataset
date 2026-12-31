@@ -32,7 +32,7 @@ describe.skipIf(!url)("bdash customers on Postgres", () => {
       CREATE TABLE payment_quote (user_id text, created_at timestamptz);
       CREATE TABLE bazi_manifest_checkin (anon_id text, created_at timestamptz);
       CREATE TABLE activity_coupon_redemption (anon_id text, redeemed_at timestamptz);
-      INSERT INTO "user" VALUES ('u-1','มิว',null,'secret@x.co','0812345678','2026-12-31 00:05:00'),('u-2','','Pla',null,null,'2026-10-01 12:00:00'),('u-3','ต้น',null,null,null,'2026-09-01 08:00:00');
+      INSERT INTO "user" VALUES ('u-1','มิว',null,'secret@x.co','0812345678','2026-12-31 00:05:00'),('u-2','','Pla',null,null,'2026-10-01 12:00:00'),('u-3','ต้น',null,null,null,'2026-09-01 08:00:00'),('u-guest','ผู้ซื้อ','planner-guest',null,null,'');
       INSERT INTO user_provider VALUES ('a','u-1','google'),('b','u-1','LINE'),('c','u-2','line');
       INSERT INTO member_subscription VALUES ('s1','u-2','PLUS','ACTIVE','2027-01-05'),('s2','u-2','PRO','ACTIVE','2027-02-05'),('s3','u-2','PRO','REPLACED','2028-01-01'),('s4','u-3','PLUS','EXPIRED','2026-11-01');
       INSERT INTO v2_payment VALUES ('u-3','REJECT','2026-12-30 20:00+07');
