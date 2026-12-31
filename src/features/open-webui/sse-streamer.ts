@@ -1,3 +1,5 @@
+import { ensureHelpline } from "@/features/open-webui/helpline";
+
 const SSE_ENCODER = new TextEncoder();
 
 export const OPEN_WEBUI_DUMMY_MODEL = "bazi-open-webui-phase3";
@@ -86,6 +88,8 @@ type GuardedOpenAiSseStreamOptions = {
   timeoutMs?: number;
   abortSignal?: AbortSignal;
   fallbackMessage?: string;
+  /** ข้อความเปราะบาง → คำตอบต้องมีสายด่วนเสมอ */
+  needsHelpline?: boolean;
 };
 
 const DEFAULT_CHUNK_DELAY_MS = 20;
@@ -306,6 +310,7 @@ export function createGuardedOpenAiSseStream({
   timeoutMs = DEFAULT_GEMINI_STREAM_TIMEOUT_MS,
   abortSignal,
   fallbackMessage = DEFAULT_ANSWER_FAILED_MESSAGE,
+  needsHelpline = false,
 }: GuardedOpenAiSseStreamOptions): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -336,7 +341,7 @@ export function createGuardedOpenAiSseStream({
       }
 
       const effectiveModel = resolvedReply.model || model;
-      const contentChunks = splitAssistantReplyIntoChunks(resolvedReply.text);
+      const contentChunks = splitAssistantReplyIntoChunks(ensureHelpline(resolvedReply.text, needsHelpline));
 
       // Glass Box: surface the trace frame before any answer token when the caller opted in.
       // Absent on the fallback path and whenever the flag was off, so prod streams are untouched.
