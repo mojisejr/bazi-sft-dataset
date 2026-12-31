@@ -57,6 +57,7 @@ const EXPAND: readonly { match: RegExp; add: string }[] = [
   { match: /ไร้ค่า|ไม่ดีพอ|ไม่มั่นใจ|ไม่เก่ง/, add: "คุณค่า มั่นใจ รักตัวเอง เปรียบเทียบ" },
   { match: /โกรธ|โมโห|ทะเลาะ/, add: "โกรธ อารมณ์ ให้อภัย ใจเย็น" },
   { match: /โกง|หักหลัง|หลอก|นอกใจ/, add: "ให้อภัย อโหสิ ขอบเขต เจ็บปวด" },
+  { match: /ไม่มีความหมาย|ไร้ความหมาย|ว่างเปล่า|อยู่ไปทำไม/, add: "ความหมายของชีวิต ความหมาย ทัศนคติ ความทุกข์ เหตุผล" },
   { match: /ขี้เกียจ|ผัดวัน/, add: "ขี้เกียจ ลงมือ วินัย ผัดวันประกันพรุ่ง" },
 ];
 
@@ -96,6 +97,22 @@ function titleMatches(hit: TreeHit, message: string): boolean {
   return subject.length > 0 && subject.every((w) => title.has(w));
 }
 
+/** พูดถึง MBTI หรือรหัสบุคลิก 16 แบบ (INFP, ESTJ …) */
+const MBTI_RE = /mbti|เอ็มบีทีไอ|16 ?personalit|(?<![a-z])[ie][ns][tf][jp](?![a-z])/i;
+const isMbtiHit = (hit: TreeHit) => /\/MBTI_/.test(hit.chunk.leaf.id);
+
+function mbtiHits(index: TreeIndex, message: string, limit: number): TreeHit[] {
+  if (!MBTI_RE.test(message)) return [];
+  const about = [
+    "mbti",
+    ...(/แฟน|คู่|เข้ากัน|สามี|ภรรยา|รัก/.test(message) ? ["คู่รัก ความเข้ากัน"] : []),
+    ...(/งาน|อาชีพ|เจ้านาย|หัวหน้า|ลูกน้อง/.test(message) ? ["อาชีพ ที่ทำงาน"] : []),
+    ...(/เชื่อ|แม่น|จริงไหม|วิจัย/.test(message) ? ["สรุปสั้น งานวิจัย น่าเชื่อ ความนิ่งของคะแนน"] : []),
+  ];
+  const mbti = { ...index, chunks: index.chunks.filter((chunk) => /\/MBTI_/.test(chunk.leaf.id)) };
+  return searchTree(mbti, { terms: termsOf(message, about, { message: 1, expand: 0.5, keywords: 0.7 }), uses: KNOW_USE }, limit);
+}
+
 export function pickFromTree(
   index: TreeIndex,
   message: string,
@@ -105,7 +122,10 @@ export function pickFromTree(
   const keywords = options.keywords ?? [];
   const branches = [...new Set([...(options.branch ? [options.branch] : []), ...branchesFromText(message)])];
 
+  const mbti = mbtiHits(index, message, options.counsel ? 1 : 2);
+
   if (!options.counsel) {
+    if (mbti.length) return { mode: "know", branches, hits: mbti };
     if (!KNOWLEDGE_ASK_RE.test(message)) return null;
     const top = searchTree(index, { terms: termsOf(message, [], { message: 1, expand: 0, keywords: 0 }), uses: KNOW_USE }, 6)
       // บล็อกนี้บอกบอตว่าเป็น "ความรู้จากซินแส" → ใช้เฉพาะบันทึกของซินแสเอง
@@ -131,20 +151,24 @@ export function pickFromTree(
     const terms = termsOf(message, keywords, { message: 0.35, expand: 0.8, keywords: 1, seed: LENS_SEED[lens] });
     take(searchTree(index, { terms, uses: COUNSEL_USE, lens }, 6), n);
   }
+  take(mbti, 1);
   return hits.length ? { mode: "counsel", branches, hits } : null;
 }
 
 const LENS_LABEL: Record<TreeLens, string> = { tao: "มุมเต๋า", buddha: "มุมพุทธ", mindset: "มุม mindset" };
 const MAX_PASSAGE = 520;
+const MBTI_NOTE =
+  "MBTI เป็นความรู้ทั่วไป ไม่ใช่วิชาของซินแสและไม่เกี่ยวกับดวง: พูดเป็นแนวโน้มความถนัด ห้ามตัดสินคน ห้ามใช้ชี้ว่าควรคบ/ควรเลิก/ควรจ้างใคร และห้ามเดา MBTI ของผู้ใช้จากดวง";
 
 /** ก้อนที่แนบเข้า prompt — ไม่ใส่ชื่อไฟล์/ที่มา (กันบอตอ้างว่าใครสอน) */
 export function formatTreePick(pick: TreePick): string {
-  return pick.hits
+  const passages = pick.hits
     .map(({ chunk }) => {
-      const label = chunk.leaf.lens ? LENS_LABEL[chunk.leaf.lens] : "เรื่องชีวิต";
+      const label = /\/MBTI_/.test(chunk.leaf.id) ? "เรื่องบุคลิก" : chunk.leaf.lens ? LENS_LABEL[chunk.leaf.lens] : "เรื่องชีวิต";
       const head = [chunk.leaf.title, chunk.heading].filter((s, i, a) => s && a.indexOf(s) === i).join(" › ");
       const text = chunk.text.length > MAX_PASSAGE ? `${chunk.text.slice(0, MAX_PASSAGE).trimEnd()}…` : chunk.text;
       return `[${label}] ${head}\n${text}`;
     })
     .join("\n\n");
+  return pick.hits.some(isMbtiHit) ? `${passages}\n\n${MBTI_NOTE}` : passages;
 }

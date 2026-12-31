@@ -11,3 +11,5 @@ CREATE TABLE IF NOT EXISTS bazi_knowledge_tree (
   version     text NOT NULL,
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
+-- เนื้อหาซินแส ห้ามอ่านผ่าน API สาธารณะของ Supabase (แอปต่อด้วยเจ้าของตาราง จึงอ่านได้ตามปกติ)
+ALTER TABLE bazi_knowledge_tree ENABLE ROW LEVEL SECURITY;

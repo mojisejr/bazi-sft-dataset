@@ -24,6 +24,7 @@ const LEAVES: TreeLeaf[] = [
   leaf({ id: "self", branch: "self", lens: "mindset", title: "ลงมือทีละนิด", body: "ความคิด ลงมือ เปลี่ยน เริ่ม ล้มเหลว บทเรียน" }),
   leaf({ id: "guilt", branch: "dharma", lens: "buddha", use: "know", title: "กรรมเก่ากับความอกหัก", body: "อกหัก กรรมเก่า ทุกข์ ปล่อยวาง สติ" }),
   leaf({ id: "festival", branch: "dharma", lens: "buddha", use: "know", title: "ตรุษจีนกับโคมแดง", body: "ตรุษจีน โคมแดง ประเพณี ตรุษจีน" }),
+  leaf({ id: "01_จิตแพทย์/รู้จักตัวตน/MBTI_16.md", branch: "mind", lens: "mindset", use: "know", tier: "general", title: "MBTI 16 แบบ", body: "mbti infp ฟังคุณค่า ย่อยเป็นก้าวเล็ก estj ชอบแผนชัด" }),
   leaf({ id: "page", branch: "self", use: "know", tier: "reference", title: "ปรัชญาสโตอิก", body: "สโตอิก ปรัชญา สโตอิก" }),
 ];
 const index = buildTreeIndex(LEAVES);
@@ -80,6 +81,26 @@ describe("คำถามเลือกกิ่งเอง", () => {
   });
 });
 
+describe("MBTI", () => {
+  const hasMbti = (pick: ReturnType<typeof pickFromTree>) => Boolean(pick?.hits.some((h) => h.chunk.leaf.id.includes("MBTI_")));
+  test.each(["MBTI คืออะไร", "หนูเป็น INFP เหมาะกับงานแบบไหน", "แฟนเป็นestj คุยยังไงดี"])("พูดถึง MBTI → แนบความรู้พร้อมข้อห้ามตัดสินคน: %s", (message) => {
+    const pick = pickFromTree(index, message, { counsel: false })!;
+    expect(pick.mode).toBe("know");
+    expect(hasMbti(pick)).toBe(true);
+    expect(formatTreePick(pick)).toContain("ไม่ใช่วิชาของซินแส");
+  });
+  test("ทุกข์ใจและบอก MBTI มาด้วย → ยังปลอบใจก่อน แล้วค่อยแนบบุคลิกหนึ่งท่อน", () => {
+    const pick = pickFromTree(index, "แฟนบอกเลิก หนูเป็น INFP ทำใจไม่ได้", { counsel: true })!;
+    expect(pick.hits[0].chunk.leaf.id).toBe("love");
+    expect(hasMbti(pick)).toBe(true);
+  });
+  test("ไม่ได้พูดถึง MBTI → ไม่หยิบมา", () => {
+    const pick = pickFromTree(index, "แฟนบอกเลิก ทำใจไม่ได้เลย", { counsel: true })!;
+    expect(hasMbti(pick)).toBe(false);
+    expect(formatTreePick(pick)).not.toContain("MBTI");
+  });
+});
+
 describe("อ่านไฟล์ต้นไม้", () => {
   const body = "เนื้อหาหลักของใบนี้ ".repeat(12);
   test("ตัดบรรทัดกำกับ ลิงก์ เครดิต และหัวข้อที่ไม่ใช้", () => {
@@ -91,8 +112,25 @@ describe("อ่านไฟล์ต้นไม้", () => {
     expect(cleanBody("โชค 3 ชั้น ฟ้า ดิน คน\nอื่น")).toBe("อื่น");
   });
 
+  test("ใบที่ซินแสบอกว่าไม่ใช่วิชาของตน → ความรู้รอบตัว ใช้เมื่อถามเท่านั้น และตัดเลขอ้างอิง/แหล่งที่มา", () => {
+    const raw = `# MBTI: x\n\n> ค้นจากเว็บ ไม่ใช่วิชาหรือคำสอนของเจ้าของ\n\n## ใช้จริง [ความเห็น Claude] [3]\n${body} (Claude แต่ง) [12]\n\n## แหล่งที่มา\n1. Someone 1989`;
+    const parsed = parseLeaf("01_จิตแพทย์/รู้จักตัวตน/MBTI_x.md", raw, "owner")!;
+    expect(parsed).toMatchObject({ tier: "general", use: "know" });
+    expect(parsed.body).toContain("## ใช้จริง");
+    expect(parsed.body).not.toMatch(/Claude|\[\d+\]|แหล่งที่มา|Someone/);
+  });
+
+  test("ใบยาวที่แบ่งด้วยเลขข้อ → เลขข้อเป็นหัวข้อ, ใบสั้นคงเดิม", () => {
+    const item = (n: number) => `${n}. ข้อคิดที่ ${n}\n${body.repeat(3)}`;
+    const long = parseLeaf("09_พัฒนาตัวเอง/วินัย/ยาว.md", `# ยาว\n${Array.from({ length: 12 }, (_, i) => item(i + 1)).join("\n")}`, "owner")!;
+    expect(long.body).toContain("## ข้อคิดที่ 2");
+    const short = parseLeaf("09_พัฒนาตัวเอง/วินัย/สั้น.md", `# สั้น\n1. ข้อแรก\n${body}`, "owner")!;
+    expect(short.body).toContain("1. ข้อแรก");
+  });
+
   test.each([
     ["ตำราผูกดวง", "02_ซินแส_MUMATE/12เชี่ยงแซ/ตารางเชี่ยงแซ.md"],
+    ["วิธีอ่านดวงจร", "02_ซินแส_MUMATE/ดวงชะตา/อ่านดวงจร_รากแก้วของดวง.md"],
     ["คาถา", "04_ศาสนา/พุทธศาสนา/คำอธิษฐานและบทสวด/คาถาเงินล้าน.md"],
     ["ลงทุน", "08_การเงิน/ความรู้รอบตัว_อ่านผ่านๆ/M3_ลงทุน_หุ้น.md"],
     ["สารบัญ", "09_พัฒนาตัวเอง/README.md"],
