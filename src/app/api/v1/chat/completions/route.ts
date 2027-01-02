@@ -805,6 +805,7 @@ export async function POST(req: Request) {
     assistantReply,
     abortSignal: req.signal,
     timeoutMs: 35_000,
+    needsHelpline: isCrisisMessage(result.latestUserMessage.content),
   }), {
     headers: {
       "Cache-Control": "no-cache, no-transform",
